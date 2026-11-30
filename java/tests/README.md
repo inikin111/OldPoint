@@ -12,6 +12,7 @@
 | Hooks | HookInliningTest | 实际生产回调通过 ByteBuddy 内联到外部包后可以执行 |
 | Hooks | ProjectionDepthTest | 投影与逆投影、Iris 和超分辨率参数、普通帧隔离及五个 Viewpoint 挂接入口 |
 | Hooks | SquareObjectsTest | 42.22 的 `List` 签名和旧式索引列表都能读取，避免直接绑定变化的返回类型 |
+| Hooks | VisionHeadingTest | 视野外遮罩对照游戏 `LightingJNI` 实际提交的朝向；覆盖变暗、去色着色、瞄准、转头、低速、前进和乘客 |
 | Occlusion | CutawaySelectionTest | 模拟世界中执行生产室内外选择，检查前后墙、目标与建筑选择 |
 | Occlusion | WallTopologyCaptureTest / WallContourTest | 实体邻墙、对象身份、两端轮廓、组合面、语义隔离和容量 |
 | Occlusion | ObjectFadeTest | 同对象各表示共享透明度、缓存推进、恢复、快照和上下文隔离 |
@@ -23,6 +24,8 @@
 | Reference | verify_wall_contour_model.py | 生产轮廓与独立几何模型、原版组合面及任意相机输入对照 |
 
 Python 运行器生成最小模拟环境，编译真实产品模块并执行 Java 场景；需要状态隔离的场景在独立 JVM 中运行。模拟类代替游戏、Viewpoint 和 OpenGL，不能证明完整游戏运行时行为。Hook 测试使用实际依赖中的 ByteBuddy。原版轮廓参考实现位于 `oldpoint/viewpoint/NativeWallContour.java`，仅随参考测试编译。
+
+`VisionHeadingTest` 在独立 JVM 中执行游戏 JAR 的视野计算，并对照 `VisionShade` 交给光照着色器的朝向和角度；替换最终的 JNI 与 OpenGL 调用，不启动游戏，也不验证实际画面。
 
 `CutawayProjectionTest` 不带参数时运行投影边界场景；带查询文件参数时额外读取原版模板并执行独立对照。模拟源码、类文件、JAR、查询和参考结果均位于 `java/build/`，测试源码不打入发布 JAR。
 

@@ -39,7 +39,9 @@ function Invoke-JavaTest {
 
 # Compile only the suites being run, into one isolated test output directory.
 $tests = @()
-if ($selected -contains 'Hooks') { $tests += 'HookInliningTest', 'ProjectionDepthTest', 'SquareObjectsTest' }
+if ($selected -contains 'Hooks') {
+    $tests += 'HookInliningTest', 'ProjectionDepthTest', 'SquareObjectsTest', 'VisionHeadingTest'
+}
 if ($selected -contains 'Occlusion') { $tests += 'OcclusionRulesTest', 'CutawayGeometryTest', 'CutawayProjectionTest' }
 if ($selected -contains 'Reference') { $tests += 'NativeWallContour', 'NativeWallContourTest', 'CutawayProjectionTest' }
 $testOut = Join-Path $repo 'java\build\suite-tests'
@@ -70,6 +72,13 @@ if ($selected -contains 'Hooks') {
     Invoke-JavaTest 'HookInliningTest'
     Invoke-JavaTest 'ProjectionDepthTest'
     Invoke-JavaTest 'SquareObjectsTest'
+    $visionManifest = Join-Path $testOut 'vision-test.mf'
+    $visionAgent = Join-Path $testOut 'vision-test-agent.jar'
+    Set-Content -LiteralPath $visionManifest -Encoding ascii -Value 'Premain-Class: oldpoint.viewpoint.VisionHeadingTest'
+    & (Join-Path $Jdk 'bin\jar.exe') --create --file $visionAgent --manifest $visionManifest -C $testOut oldpoint/viewpoint
+    if ($LASTEXITCODE -ne 0) { throw 'VisionHeadingTest agent packaging failed' }
+    & $java "-javaagent:$visionAgent" -cp "$testOut;$classpath" 'oldpoint.viewpoint.VisionHeadingTest'
+    if ($LASTEXITCODE -ne 0) { throw 'VisionHeadingTest failed' }
 }
 if ($selected -contains 'Reference') {
     Invoke-JavaTest 'NativeWallContourTest'
