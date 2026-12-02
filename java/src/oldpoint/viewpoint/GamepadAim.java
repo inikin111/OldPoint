@@ -59,14 +59,13 @@ final class GamepadAim {
     }
 
     private boolean resolve(IsoPlayer p, int width, int height, Vector2 out) {
-        // Viewpoint suppresses the vanilla aiming-axis query while PadLook owns the stick.
-        // Read the assigned controller axes directly, as PadLook does for its camera.
+        // Read the stick vanilla aims with, so remapped controllers and vanilla's dead zone apply.
         int id = viewpoint.input.PadLook.bind(p);
-        var input = zombie.GameWindow.GameInput;
-        if (id < 0 || input.getAxisCount(id) < 4) {
+        if (id < 0) {
             return false;
         }
-        out.set(input.getAxisValue(id, 2), input.getAxisValue(id, 3));
+        var joypads = zombie.input.JoypadManager.instance;
+        out.set(joypads.getAimingAxisX(id), joypads.getAimingAxisY(id));
         float x = out.x, y = out.y;
         float length = out.getLength();
         resetIfIdle(p);

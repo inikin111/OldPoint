@@ -668,6 +668,21 @@ public final class Bridge {
         }
     }
 
+    /**
+     * Viewpoint's controller look takes the right stick for first and third person: it turns off the vanilla aiming
+     * axis and right-stick precision aim, so aiming needs its extra Aim button. The overhead view has no look to
+     * turn, so hand the stick back to vanilla there: pushing it aims, as in the isometric view.
+     */
+    @Patch(className = "viewpoint.input.PadLook", methodName = "owns", strictMatch = false)
+    public static final class PadLookPatch {
+        @Patch.OnExit
+        public static void exit(@Patch.Return(readOnly = false) boolean result) {
+            if (Bridge.topDownActive()) {
+                result = false;
+            }
+        }
+    }
+
     @Patch(className = "viewpoint.input.Controls", methodName = "owns", strictMatch = false)
     public static final class NativeControlsPatch {
         @Patch.OnExit

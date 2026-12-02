@@ -38,7 +38,10 @@ public final class AimCamera {
         Core core = Core.getInstance();
         boolean drivingPan = player.getVehicle() != null
                 && (core.getOptionPanCameraWhileDriving() || core.getOptionPanCameraWhileAiming());
-        if (player.isDead() || (!drivingPan && (!core.getOptionPanCameraWhileAiming()
+        // Vanilla PlayerCamera pans for a controller whenever it is held with RB, whatever "Pan camera while
+        // aiming" says; that option only covers the mouse.
+        boolean pad = GamepadAim.bound(player);
+        if (player.isDead() || (!drivingPan && ((!pad && !core.getOptionPanCameraWhileAiming())
                 || SettingsWindow.shown() || UIManager.isModalVisible() || GameTime.isGamePaused()))) {
             return;
         }
@@ -61,7 +64,9 @@ public final class AimCamera {
                         / Math.max(1, IsoCamera.getScreenHeight(index))
                         / Math.max(0.01f, core.getZoom(index));
         float px = camera.rightClickX * pixels, py = camera.rightClickY * pixels;
-        if (GamepadAim.bound(player) && player.getVehicle() == null) {
+        // Without a target lock, use vanilla's own controller pan (aiming or looking, RB held, right stick), which
+        // PlayerCamera has already eased into rightClickX/Y.
+        if (pad && player.getVehicle() == null && GamepadAim.targetFor(player) != null) {
             if (!player.isAiming() && !player.isPrecisionAimKeyDown()) {
                 return;
             }
