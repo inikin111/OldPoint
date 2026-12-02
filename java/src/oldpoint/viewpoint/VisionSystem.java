@@ -96,7 +96,7 @@ public final class VisionSystem {
             sightCache.put(zombie, s);
         }
         var square = zombie.getCurrentSquare();
-        // Native canSee includes cone, obstacles, lighting and close awareness.
+        // Native canSee includes the cone, obstacles and lighting.
         boolean result = square != null && square.isCanSee(index);
         if (!result) {
             nativeQuery.set(true);
@@ -105,6 +105,12 @@ public final class VisionSystem {
             } finally {
                 nativeQuery.set(false);
             }
+        }
+        if (!result && square != null && square.isCouldSee(index)) {
+            // Vanilla TestIfSeen also shows a zombie in line of sight within the
+            // player's detection range, even outside the view cone. Compute it here:
+            // isVisibleToPlayer would see retained fading models and never let them go.
+            result = zombie.DistToProper(player) < player.getDetectionRange();
         }
         s.frame = frame;
         s.index = index;
