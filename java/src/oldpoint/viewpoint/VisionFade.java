@@ -13,6 +13,8 @@ import zombie.characters.IsoZombie;
 public final class VisionFade {
     private static final double FADE_IN_NANOS = 200_000_000.0;
     private static final double FADE_OUT_NANOS = 2_000_000_000.0;
+    /** States advance every frame while a zombie is in model range; older ones belong to a previous use. */
+    private static final long STALE_NANOS = 1_000_000_000L;
     private static final Map<IsoZombie, State> states = new WeakHashMap<>();
 
     private static final class State {
@@ -49,7 +51,13 @@ public final class VisionFade {
 
     private static State advance(IsoZombie zombie, IsoPlayer player) {
         long now = System.nanoTime();
-        State state = states.computeIfAbsent(zombie, key -> new State());
+        State state = states.get(zombie);
+        // The game reuses IsoZombie objects. A state left from an earlier life, or
+        // from before the zombie left model range, must not replay its old fade.
+        if (state == null || now - state.at > STALE_NANOS) {
+            state = new State();
+            states.put(zombie, state);
+        }
         boolean visible = VisionSystem.visible(zombie, player);
         // Integrate the previous target before changing direction. Repeated
         // culling/capture queries in one frame cannot accelerate the transition.
@@ -69,7 +77,7 @@ public final class VisionFade {
 
     public static synchronized boolean retained(IsoZombie zombie) {
         State state = states.get(zombie);
-        return state != null && state.alpha > 0;
+        return state != null && state.alpha > 0 && System.nanoTime() - state.at <= STALE_NANOS;
     }
 
     public static synchronized float captured(IsoZombie zombie, IsoPlayer player) {
