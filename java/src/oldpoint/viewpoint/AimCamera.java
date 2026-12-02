@@ -14,12 +14,21 @@ import zombie.ui.UIManager;
 public final class AimCamera {
     private AimCamera() {}
 
+    /**
+     * Whether vanilla would hide the mouse pointer while aiming (IsoPlayer.updateCursorVisibility): aiming, alive,
+     * "Show cursor while aiming" off, a visible iso cursor and no UI forcing the cursor.
+     */
     public static boolean hidePointer() {
         var player = IsoPlayer.getInstance();
+        Core core = Core.getInstance();
         return CameraController.topDownActive()
                 && player != null
+                && player.getPlayerNum() == 0
                 && player.isAiming()
                 && !player.isDead()
+                && !core.getOptionShowCursorWhileAiming()
+                && core.getIsoCursorVisibility() != 0
+                && !UIManager.isForceCursorVisible()
                 && !GameTime.isGamePaused()
                 && !SettingsWindow.shown()
                 && !Pointer.overUI();
@@ -122,26 +131,6 @@ public final class AimCamera {
         @Patch.OnExit
         public static void exit(@Patch.Return(readOnly = false) boolean result) {
             if (Bridge.keepAimCursor()) {
-                result = false;
-            }
-        }
-    }
-
-    @Patch(className = "zombie.input.Mouse", methodName = "isCursorVisible", strictMatch = false)
-    public static final class SoftwareCursorPatch {
-        @Patch.OnExit
-        public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (AimCamera.hidePointer()) {
-                result = false;
-            }
-        }
-    }
-
-    @Patch(className = "zombie.core.opengl.RenderThread", methodName = "isCursorVisible", strictMatch = false)
-    public static final class HardwareCursorPatch {
-        @Patch.OnExit
-        public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (AimCamera.hidePointer()) {
                 result = false;
             }
         }

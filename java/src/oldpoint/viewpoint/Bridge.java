@@ -632,7 +632,7 @@ public final class Bridge {
     public static final class AimHardwareCursorPatch {
         @Patch.OnExit
         public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (Bridge.improvedAimVisible()) {
+            if (Bridge.improvedAimVisible() || AimCamera.hidePointer()) {
                 result = false;
             } else if (Bridge.keepAimCursor()) {
                 result = true;
@@ -644,7 +644,7 @@ public final class Bridge {
     public static final class AimSoftwareCursorPatch {
         @Patch.OnExit
         public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (Bridge.improvedAimVisible()) {
+            if (Bridge.improvedAimVisible() || AimCamera.hidePointer()) {
                 result = false;
             } else if (Bridge.keepAimCursor()) {
                 result = true;
