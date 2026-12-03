@@ -273,6 +273,10 @@ public final class Bridge {
         ImprovedAim.draw();
     }
 
+    public static void drawVehicleArea() {
+        VehicleArea.draw();
+    }
+
     public static void improvedAimHit(Object target, Object attacker, Object bodyPart, Object weapon) {
         ImprovedAim.hit(target, attacker, bodyPart, weapon);
     }

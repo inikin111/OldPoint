@@ -379,6 +379,7 @@ Events.OnTick.Add(function()
 end)
 
 Events.OnPostUIDraw.Add(function()
+    if OldPointBridge and OldPointBridge.drawVehicleArea then OldPointBridge.drawVehicleArea() end
     if OldPointBridge and OldPointBridge.drawImprovedAim then OldPointBridge.drawImprovedAim() end
 end)
 Events.OnHitZombie.Add(function(zombie, attacker, bodyPart, weapon)
