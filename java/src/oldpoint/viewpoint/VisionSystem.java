@@ -16,7 +16,7 @@ public final class VisionSystem {
     private static volatile float nativeCone = -0.2f;
     private static volatile Visual visual;
 
-    record Visual(float x, float y, float z, float heading, float degrees, boolean aiming) {}
+    record Visual(float x, float y, float z, float heading, float shadeHeading, float degrees, boolean aiming) {}
 
     /** Which squares around the player its line of sight reaches on its own level, a bit each (1 = seen). */
     record LineOfSight(int x0, int y0, int level, int[] bits) {}
@@ -141,15 +141,21 @@ public final class VisionSystem {
             return;
         }
         player.getLookVector(look);
+        float heading = (float) Math.atan2(look.y, look.x);
+        float shadeHeading = heading;
+        boolean aiming = player.isAiming();
+        var vehicle = player.getVehicle();
+        // A reversing driver looks back over the seat: shade around where the car is heading.
+        if (vehicle != null
+                && !aiming
+                && !player.isLookingWhileInVehicle()
+                && vehicle.isDriver(player)
+                && vehicle.getCurrentSpeedKmHour() < -1) {
+            shadeHeading = (float) Math.atan2(-look.y, -look.x);
+        }
         float degrees = Math.max(18, Math.min(360, 180 * (1 + nativeCone)));
-        visual =
-                new Visual(
-                        player.getX(),
-                        player.getY(),
-                        player.getZ() + 0.015f,
-                        (float) Math.atan2(look.y, look.x),
-                        degrees,
-                        player.isAiming());
+        visual = new Visual(
+                player.getX(), player.getY(), player.getZ() + 0.015f, heading, shadeHeading, degrees, aiming);
         snapshots.put(frame.scene, visual);
         sights.put(frame.scene, sight(player));
     }
