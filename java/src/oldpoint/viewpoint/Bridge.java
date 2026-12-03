@@ -632,7 +632,7 @@ public final class Bridge {
     public static final class AimHardwareCursorPatch {
         @Patch.OnExit
         public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (Bridge.improvedAimVisible()) {
+            if (Bridge.improvedAimVisible() || AimCamera.hidePointer()) {
                 result = false;
             } else if (Bridge.keepAimCursor()) {
                 result = true;
@@ -644,7 +644,7 @@ public final class Bridge {
     public static final class AimSoftwareCursorPatch {
         @Patch.OnExit
         public static void exit(@Patch.Return(readOnly = false) boolean result) {
-            if (Bridge.improvedAimVisible()) {
+            if (Bridge.improvedAimVisible() || AimCamera.hidePointer()) {
                 result = false;
             } else if (Bridge.keepAimCursor()) {
                 result = true;
@@ -664,6 +664,21 @@ public final class Bridge {
                 @Patch.Argument(2) boolean horizontal, @Patch.Return(readOnly = false) int result) {
             if (Bridge.topDownActive()) {
                 result = Pointer.nativeReticleCoordinate(index, original, horizontal);
+            }
+        }
+    }
+
+    /**
+     * Viewpoint's controller look takes the right stick for first and third person: it turns off the vanilla aiming
+     * axis and right-stick precision aim, so aiming needs its extra Aim button. The overhead view has no look to
+     * turn, so hand the stick back to vanilla there: pushing it aims, as in the isometric view.
+     */
+    @Patch(className = "viewpoint.input.PadLook", methodName = "owns", strictMatch = false)
+    public static final class PadLookPatch {
+        @Patch.OnExit
+        public static void exit(@Patch.Return(readOnly = false) boolean result) {
+            if (Bridge.topDownActive()) {
+                result = false;
             }
         }
     }
