@@ -60,9 +60,12 @@ public final class Interior {
         CaptureScan.startFrame();
         try {
             long costStart = System.nanoTime();
+            StairView.update(player);
+            // While climbing, the view is cut at the top of the flight (Peek a View's stair view).
+            var square = StairView.square(player);
             ArrayList<Layout.Rect> rooms = new ArrayList<>();
-            if (player.getCurrentSquare() != null && player.getCurrentSquare().getRoom() != null) {
-                RoomDef def = player.getCurrentSquare().getRoom().getRoomDef();
+            if (square != null && square.getRoom() != null) {
+                RoomDef def = square.getRoom().getRoomDef();
                 if (def != null) {
                     for (RoomDef.RoomRect r : def.getRects()) {
                         rooms.add(new Layout.Rect(r.x, r.y, r.w, r.h));
@@ -75,11 +78,11 @@ public final class Interior {
                             ? NativeRooms.capture(local, occupiedRoom)
                             : new NativeRooms.Selection(occupiedRoom, List.of());
             List<Layout.Rect> targets = visibleRooms.targets();
-            int floor = (int) Math.floor(player.getZ());
+            int floor = StairView.floor(player);
             ArrayList<Layout.Rect> upper = new ArrayList<>(rooms);
             boolean nativeMode = false;
             if (player instanceof zombie.characters.IsoPlayer local
-                    && player.getCurrentSquare() != null
+                    && square != null
                     && !occupiedRoom.isEmpty()) {
                 try (NativeCutaway nativeCut = new NativeCutaway(IsoWorld.instance.getCell(), local)) {
                     nativeCut.prepare(local);
@@ -92,7 +95,7 @@ public final class Interior {
                         nativeMode = true;
                     }
                     upper.clear();
-                    var own = player.getCurrentSquare().getBuilding();
+                    var own = square.getBuilding();
                     if (own != null && own.getDef() != null) {
                         var b = own.getDef();
                         upper.add(new Layout.Rect(b.getX(), b.getY(), b.getW(), b.getH()));
@@ -116,7 +119,7 @@ public final class Interior {
                             floor);
             OutdoorCutaway.Selection outdoor =
                     occupiedRoom.isEmpty()
-                                    && player.getCurrentSquare() != null
+                                    && square != null
                                     && player instanceof zombie.characters.IsoPlayer local
                             ? OutdoorCutaway.capture(local, sight)
                             : null;
@@ -129,7 +132,7 @@ public final class Interior {
                 // The original isometric candidates cannot track a rotated camera.
                 // Reuse cached local building prisms indoors, without scanning walls.
                 var neighbours = OutdoorCutaway.captureUpper(local, sight);
-                var own = player.getCurrentSquare().getBuilding();
+                var own = square.getBuilding();
                 ArrayList<Layout.Rect> selected = new ArrayList<>();
                 for (var b : neighbours.buildings()) {
                     if (own != null && b == own.getDef()) {

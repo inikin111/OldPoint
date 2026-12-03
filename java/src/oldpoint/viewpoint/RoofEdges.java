@@ -49,12 +49,12 @@ final class RoofEdges {
     static List<Bounds> capture(
             IsoGameCharacter player, List<Layout.Rect> regions, int top, OutdoorCutaway.Selection outdoor) {
 
-        if (player.getCurrentSquare() == null || regions.isEmpty()) {
+        if (StairView.square(player) == null || regions.isEmpty()) {
             clear();
             return List.of();
         }
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
-        int floor = (int) Math.floor(player.getZ());
+        int floor = StairView.floor(player);
         var cell = IsoWorld.instance.getCell();
         long now = System.nanoTime();
         Cached old = cached;

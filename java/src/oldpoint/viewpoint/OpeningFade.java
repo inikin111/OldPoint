@@ -106,8 +106,9 @@ public final class OpeningFade {
             OutdoorCutaway.Selection outdoor,
             java.util.Set<OcclusionSnapshot.Wall> hiddenWalls) {
         var cell = IsoWorld.instance.getCell();
-        var own = player.getCurrentSquare().getRoom();
-        int floor = (int) Math.floor(player.getZ());
+        var viewed = StairView.square(player);
+        var own = viewed == null ? null : viewed.getRoom();
+        int floor = StairView.floor(player);
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
         var nearbyArea = NearbyFade.area(player.getX(), player.getY(), sight.cx(), sight.cy());
         if (outdoor == null && (own == null || occupied.isEmpty())) {

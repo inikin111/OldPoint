@@ -119,7 +119,7 @@ public final class RoofModels {
 
     static void capture(
             Frame frame, IsoGameCharacter player, List<Layout.Rect> regions, OutdoorCutaway.Selection outdoor) {
-        if (player.getCurrentSquare() == null || regions.isEmpty()) {
+        if (StairView.square(player) == null || regions.isEmpty()) {
             reset(frame.scene);
             request = null;
             scan = null;
@@ -127,7 +127,7 @@ public final class RoofModels {
             return;
         }
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
-        int floor = (int) Math.floor(player.getZ());
+        int floor = StairView.floor(player);
         long captured = System.nanoTime();
         var cell = IsoWorld.instance.getCell();
         int top = floor + 1;

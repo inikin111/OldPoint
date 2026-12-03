@@ -98,7 +98,7 @@ public final class VisionSystem {
         }
         var square = zombie.getCurrentSquare();
         // Native canSee includes the cone, obstacles and lighting.
-        boolean result = square != null && square.isCanSee(index);
+        boolean result = square != null && square.isCanSee(index) || StairView.landingZombie(zombie, player);
         if (!result) {
             nativeQuery.set(true);
             try {
@@ -172,7 +172,7 @@ public final class VisionSystem {
         int index = player.getPlayerNum();
         int x0 = (int) Math.floor(player.getX()) - SIGHT_RADIUS;
         int y0 = (int) Math.floor(player.getY()) - SIGHT_RADIUS;
-        int level = (int) Math.floor(player.getZ());
+        int level = StairView.floor(player);
         int[] bits = new int[SIGHT_SIZE * SIGHT_SIZE / 32];
         for (int j = 0; j < SIGHT_SIZE; j++) {
             for (int i = 0; i < SIGHT_SIZE; i++) {
