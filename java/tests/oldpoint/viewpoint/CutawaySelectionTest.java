@@ -207,5 +207,27 @@ public final class CutawaySelectionTest {
         var oppositeSide = new Layout.Sight(0.5f, 0.85f, 0.8f, 0.5f, 20, 12, 0);
         check("touching exterior wall between camera and player still hidden",
                 OutdoorCutaway.capture(player, oppositeSide).opening(0, 1, 1));
+
+        // Peek a View's wall cutaway: seen tiles beside a wall, up to 10 tiles toward the camera.
+        player = reset();
+        var far = new Layout.Sight(0.5f, 1, 0.8f, 0.5f, -20, 12, 0);
+        var beside = square(0, -6);
+        beside.northWall = new Object();
+        beside.props.flags.add("WallN");
+        check("wall beside a seen tile 7 tiles out cut away", OutdoorCutaway.capture(player, far).opening(0, -6, 1));
+        OutdoorCutaway.clear();
+        beside.visible = false;
+        check("wall beside an unseen tile retained", !OutdoorCutaway.capture(player, far).opening(0, -6, 1));
+        OutdoorCutaway.clear();
+        beside.visible = true;
+        square(0, -8);
+        check("open tile without walls not a target",
+                OutdoorTargets.capture(player, far).stream().noneMatch(t -> t.y() == -7.5));
+        square(0, -12).northWall = new Object();
+        check("tile beyond the range not a target",
+                OutdoorTargets.capture(player, far).stream().noneMatch(t -> t.y() == -11.5));
+        square(0, 8).northWall = new Object();
+        check("tile on the far side of the player not a target",
+                OutdoorTargets.capture(player, far).stream().noneMatch(t -> t.y() == 8.5));
     }
 }

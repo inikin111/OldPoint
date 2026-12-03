@@ -41,7 +41,7 @@ def main():
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
     stubs = dict(fixtures.STUBS)
-    names = ('Layout', 'CaptureScan', 'ObjectBounds', 'OpeningEdge', 'NearbyFade', 'OpeningFade')
+    names = ('Layout', 'CaptureScan', 'ObjectBounds', 'OpeningEdge', 'NearbyFade', 'OpeningFade', 'SquareObjects')
     product = ROOT / 'java/src/oldpoint/viewpoint'
     flags = set(re.findall(r'IsoFlagType\.(\w+)', '\n'.join((product / (n+'.java')).read_text() for n in names)))
     flags.update(('WallN', 'WallW', 'WallNW', 'WallSE'))
