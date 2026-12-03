@@ -83,6 +83,64 @@ public final class TreeClearing {
         drawing.remove();
     }
 
+    /** On foot, how far trees in the view cone clear: Peek a View's 7 tiles plus a tree's height. */
+    private static final float LOOK_RANGE = 10;
+    /** Clearing around the aimed-at ground point, and how far its centre leans toward the camera. */
+    private static final float AIM_RADIUS = 4;
+    private static final float AIM_LEAN = 3;
+    /** In a vehicle: a circle around the car and a strip of road ahead (Peek a View's numbers). */
+    private static final float VEHICLE_COVER = 6;
+    private static final float ROAD_AHEAD = 14;
+    private static final float ROAD_BEHIND = 2;
+    /** Half the road strip plus the crown a roadside tree hangs over it. */
+    private static final float ROAD_HALF_WIDTH = 3.5f;
+    private static final ThreadLocal<org.joml.Vector3f[]> aimRay =
+            ThreadLocal.withInitial(() -> new org.joml.Vector3f[] {
+                new org.joml.Vector3f(), new org.joml.Vector3f(), new org.joml.Vector3f()
+            });
+
+    /** The areas whose trees clear this frame, in tile coordinates on the player's floor. */
+    private static final class Areas {
+        float circleX, circleY, circleRadius;
+        boolean look;
+        float lookX, lookY, forwardX, forwardY, lookRange, lookCone;
+        boolean aim;
+        float aimX, aimY;
+        boolean road;
+        float roadX, roadY, roadDirX, roadDirY;
+
+        boolean contains(float x, float y) {
+            float dx = x - circleX, dy = y - circleY;
+            if (dx * dx + dy * dy <= circleRadius * circleRadius) {
+                return true;
+            }
+            if (aim) {
+                dx = x - aimX;
+                dy = y - aimY;
+                if (dx * dx + dy * dy <= AIM_RADIUS * AIM_RADIUS) {
+                    return true;
+                }
+            }
+            if (look) {
+                dx = x - lookX;
+                dy = y - lookY;
+                float distance = (float) Math.sqrt(dx * dx + dy * dy);
+                if (distance <= lookRange && distance > 0.001f
+                        && (dx * forwardX + dy * forwardY) / distance >= lookCone) {
+                    return true;
+                }
+            }
+            if (road) {
+                dx = x - roadX;
+                dy = y - roadY;
+                float along = dx * roadDirX + dy * roadDirY;
+                float across = Math.abs(dx * roadDirY - dy * roadDirX);
+                return along >= -ROAD_BEHIND && along <= ROAD_AHEAD && across <= ROAD_HALF_WIDTH;
+            }
+            return false;
+        }
+    }
+
     public static void capture(Frame frame, IsoGameCharacter player, float cameraX, float cameraY) {
         if (!enabled || radius <= 0 || IsoWorld.instance == null || IsoWorld.instance.getCell() == null) {
             reset(frame.scene);
@@ -90,23 +148,36 @@ public final class TreeClearing {
         }
         float range = radius;
         int level = (int) Math.floor(player.getZ());
-        float px = player.getX(), py = player.getY();
-        // Player is the point on the circle farthest from the camera: shift the
-        // centre one full radius toward the actual camera, including aim pan.
-        float horizontal = (float) Math.sqrt(cameraX * cameraX + cameraY * cameraY);
-        if (Float.isFinite(horizontal) && horizontal > 0.0001f) {
-            px += cameraX / horizontal * range;
-            py += cameraY / horizontal * range;
+        Areas areas = areas(player, level, range, cameraX, cameraY);
+        float minXf = areas.circleX - areas.circleRadius, maxXf = areas.circleX + areas.circleRadius;
+        float minYf = areas.circleY - areas.circleRadius, maxYf = areas.circleY + areas.circleRadius;
+        if (areas.aim) {
+            minXf = Math.min(minXf, areas.aimX - AIM_RADIUS);
+            maxXf = Math.max(maxXf, areas.aimX + AIM_RADIUS);
+            minYf = Math.min(minYf, areas.aimY - AIM_RADIUS);
+            maxYf = Math.max(maxYf, areas.aimY + AIM_RADIUS);
         }
-        int minX = (int) Math.floor(px - range), minY = (int) Math.floor(py - range);
-        int width = (int) Math.ceil(px + range) - minX + 1, height = (int) Math.ceil(py + range) - minY + 1;
+        if (areas.look) {
+            minXf = Math.min(minXf, areas.lookX - areas.lookRange);
+            maxXf = Math.max(maxXf, areas.lookX + areas.lookRange);
+            minYf = Math.min(minYf, areas.lookY - areas.lookRange);
+            maxYf = Math.max(maxYf, areas.lookY + areas.lookRange);
+        }
+        if (areas.road) {
+            float reach = ROAD_AHEAD + ROAD_HALF_WIDTH;
+            minXf = Math.min(minXf, areas.roadX - reach);
+            maxXf = Math.max(maxXf, areas.roadX + reach);
+            minYf = Math.min(minYf, areas.roadY - reach);
+            maxYf = Math.max(maxYf, areas.roadY + reach);
+        }
+        int minX = (int) Math.floor(minXf), minY = (int) Math.floor(minYf);
+        int width = (int) Math.ceil(maxXf) - minX + 1, height = (int) Math.ceil(maxYf) - minY + 1;
         float[] cells = new float[width * height];
         HashMap<Chunk, Long> masks = new HashMap<>();
         var cell = IsoWorld.instance.getCell();
-        for (int y = (int) Math.floor(py - range); y <= Math.ceil(py + range); y++) {
-            for (int x = (int) Math.floor(px - range); x <= Math.ceil(px + range); x++) {
-                float dx = x + 0.5f - px, dy = y + 0.5f - py;
-                if (dx * dx + dy * dy > range * range) {
+        for (int y = minY; y < minY + height; y++) {
+            for (int x = minX; x < minX + width; x++) {
+                if (!areas.contains(x + 0.5f, y + 0.5f)) {
                     continue;
                 }
                 var square = cell.getGridSquare(x, y, level);
@@ -131,6 +202,74 @@ public final class TreeClearing {
             }
         }
         snapshots.put(frame.scene, new Selection(minX, minY, width, height, level, cells, Map.copyOf(masks)));
+    }
+
+    /**
+     * The player's own circle as before (the player on its far edge, centred toward the camera), plus Peek a View's
+     * reveals: on foot, trees in the view cone within LOOK_RANGE (a wider cone while aiming) and around the aimed-at
+     * ground point; in a vehicle, a circle around the car and the road ahead, behind when reversing.
+     */
+    private static Areas areas(IsoGameCharacter player, int level, float range, float cameraX, float cameraY) {
+        Areas areas = new Areas();
+        float px = player.getX(), py = player.getY();
+        float towardX = 0, towardY = 0;
+        float horizontal = (float) Math.sqrt(cameraX * cameraX + cameraY * cameraY);
+        if (Float.isFinite(horizontal) && horizontal > 0.0001f) {
+            towardX = cameraX / horizontal;
+            towardY = cameraY / horizontal;
+        }
+        areas.circleX = px + towardX * range;
+        areas.circleY = py + towardY * range;
+        areas.circleRadius = range;
+        float forwardX = player.getForwardDirectionX(), forwardY = player.getForwardDirectionY();
+        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardY * forwardY);
+        if (forwardLength > 0.0001f) {
+            forwardX /= forwardLength;
+            forwardY /= forwardLength;
+        }
+        var vehicle = player.getVehicle();
+        if (vehicle != null) {
+            // The circle sits on the car, so trees right beside it clear whichever way the camera turns.
+            areas.circleX = px;
+            areas.circleY = py;
+            areas.circleRadius = Math.max(range, VEHICLE_COVER);
+            if (forwardLength > 0.0001f) {
+                boolean reversing = vehicle.getCurrentSpeedKmHour() < -1;
+                areas.road = true;
+                areas.roadX = px;
+                areas.roadY = py;
+                areas.roadDirX = reversing ? -forwardX : forwardX;
+                areas.roadDirY = reversing ? -forwardY : forwardY;
+            }
+            return areas;
+        }
+        boolean aiming = player instanceof zombie.characters.IsoPlayer local && local.isAiming();
+        if (forwardLength > 0.0001f) {
+            float cone = -0.2f;
+            try {
+                cone = player.calculateVisibilityData().getCone();
+            } catch (RuntimeException ignored) {
+                // Keep the default cone.
+            }
+            // Vanilla's cone is a dot product against the direction to the player; flip it to face forward.
+            areas.look = true;
+            areas.lookX = px;
+            areas.lookY = py;
+            areas.forwardX = forwardX;
+            areas.forwardY = forwardY;
+            // Peek a View widens the cone by 0.3 for trees, and reaches one tile short of the radius unless aiming.
+            areas.lookRange = aiming ? LOOK_RANGE : Math.max(0, range - 1);
+            areas.lookCone = -(cone - 0.3f) - 0.05f;
+        }
+        if (aiming) {
+            var ray = aimRay.get();
+            if (Pointer.ballisticsRay(level, ray[0], ray[1], ray[2])) {
+                areas.aim = true;
+                areas.aimX = ray[2].x + towardX * AIM_LEAN;
+                areas.aimY = ray[2].z + towardY * AIM_LEAN;
+            }
+        }
+        return areas;
     }
 
     public static void mask(Object value, int runIndex) {
