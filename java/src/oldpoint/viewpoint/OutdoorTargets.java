@@ -12,6 +12,9 @@ import zombie.iso.IsoWorld;
 final class OutdoorTargets {
     /** Vanilla cuts away around the player within this many tiles; the range option reaches further. */
     static final int NATIVE_RANGE = 4;
+    /** Peek a View's wall cutaway range. */
+    private static final int RANGE = 10;
+    /** Aim points further than this from the player are ignored. */
     private static final int MOST_RANGE = 20;
     /** Peek a View: the camera-side band narrows to 0.9 of the range across its iso diamond. */
     private static final float BAND_WIDTH = 0.64f;
@@ -20,17 +23,10 @@ final class OutdoorTargets {
     /** Keep the wall scan affordable: at most this many extra targets. */
     private static final int MOST_EXTRA = 64;
 
-    private static volatile int range = 10;
     private static final ThreadLocal<Vector3f[]> aimRay =
             ThreadLocal.withInitial(() -> new Vector3f[] {new Vector3f(), new Vector3f(), new Vector3f()});
 
     private OutdoorTargets() {}
-
-    static void configure(double tiles) {
-        if (Double.isFinite(tiles)) {
-            range = (int) Math.max(NATIVE_RANGE, Math.min(MOST_RANGE, Math.round(tiles)));
-        }
-    }
 
     static List<CutawayGeometry.Target> capture(IsoPlayer player, Layout.Sight eye) {
         var targets = new ArrayList<CutawayGeometry.Target>();
@@ -78,10 +74,7 @@ final class OutdoorTargets {
     private static void addRange(
             ArrayList<CutawayGeometry.Target> targets, IsoCell cell, Layout.Sight eye, IsoPlayer player, int cx,
             int cy) {
-        int reach = range;
-        if (reach <= NATIVE_RANGE) {
-            return;
-        }
+        int reach = RANGE;
         float camX = eye.cx() - eye.px(), camY = eye.cy() - eye.py();
         float length = (float) Math.hypot(camX, camY);
         if (length < 0.0001f) {

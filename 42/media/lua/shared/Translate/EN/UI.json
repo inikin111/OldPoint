@@ -49,8 +49,6 @@
     "UI_OldPoint_TreeClearingHelp": "Show Viewpoint folded trees and 3D trees as outlines within a circle centred one radius toward the camera, plus where you look, around the spot you aim at, and along the road ahead while driving. Radius 0 disables the effect.",
     "UI_OldPoint_StairView": "See the upper floor while climbing stairs",
     "UI_OldPoint_StairViewHelp": "On the upper half of a staircase, show the floor at its top with its lighting and the zombies near the landing, as Peek a View does.",
-    "UI_OldPoint_CutawayRange": "Outdoor wall cutaway range (tiles)",
-    "UI_OldPoint_CutawayRangeHelp": "Outdoors, also cut away walls beside tiles you can see up to this far toward the camera, and around the spot you aim at. 4 keeps the vanilla range.",
     "UI_OldPoint_ResetOverhead": "Reset overhead orientation and angle",
     "UI_OldPoint_ResetOverheadHelp": "In overhead view, restore vanilla orientation using the configured camera elevation. Unbound by default.",
     "UI_OldPoint_VerticalViewAdjustment": "Vertical view adjustment",

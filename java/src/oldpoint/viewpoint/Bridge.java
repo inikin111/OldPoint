@@ -141,10 +141,6 @@ public final class Bridge {
         StairView.configure(enabled);
     }
 
-    public static void setOutdoorCutawayRange(double tiles) {
-        OutdoorTargets.configure(tiles);
-    }
-
     public static void setAutomaticCameraModes(double enter, double leave, double driver, double leaveDriver) {
         CameraController.setAutomaticCameraModes(enter, leave, driver, leaveDriver);
     }

@@ -129,11 +129,6 @@ local stairView = options:addTickBox(
     "stairView", textOrFallback("UI_OldPoint_StairView", "See the upper floor while climbing stairs"), true,
     textOrFallback("UI_OldPoint_StairViewHelp", "On the upper half of a staircase, show the floor at its top with its lighting and the zombies near the landing, as Peek a View does.")
 )
-local cutawayRange = options:addSlider(
-    "outdoorCutawayRange", textOrFallback("UI_OldPoint_CutawayRange", "Outdoor wall cutaway range (tiles)"),
-    4, 20, 1, 10,
-    textOrFallback("UI_OldPoint_CutawayRangeHelp", "Outdoors, also cut away walls beside tiles you can see up to this far toward the camera, and around the spot you aim at. 4 keeps the vanilla range.")
-)
 
 local itemMenu = options:addTickBox("viewpointItemMenu", getText("UI_OldPoint_ItemMenu"), false,
     getText("UI_OldPoint_ItemMenuHelp"))
@@ -167,7 +162,7 @@ local mirrorOptions = {
     enteringDriver, leavingDriver, aimingCamera, releasedCamera, playerOutline,
     aimingSystem, visionRange, visionIndicator, visionShade, visionShadeStrength, minimumDistance, maximumDistance,
     steppedZoom, zoomStepSize, padGain, padAssist, padHead, padLock, lockGain,
-    memoryPolicy, treeClearing, treeClearingRadius, stairView, cutawayRange
+    memoryPolicy, treeClearing, treeClearingRadius, stairView
 }
 local mirrorReady = false
 local minimumMigrationDone = false
@@ -180,7 +175,7 @@ local cameraOptions = {
 local visionOptions = {
     playerOcclusionOutline=true, visionRangeEnabled=true,
     visionRangeIndicator=true, visionOutsideStyle=true, visionOutsideStrength=true, treeClearing=true, treeClearingRadiusExpanded=true,
-    stairView=true, outdoorCutawayRange=true
+    stairView=true
 }
 local aimingOptions = { aimingSystem=true }
 local experimentalOptions = { tiltEnabled=true, tiltFocus=true, tiltBand=true, tiltCurve=true, tiltFollow=true, viewpointItemMenu=true, showDebugMenu=true,
@@ -365,11 +360,6 @@ local function applyOptions()
     end
     if OldPointBridge and OldPointBridge.setStairView then
         OldPointBridge.setStairView(stairView:getValue() == true)
-    end
-    if OldPointBridge and OldPointBridge.setOutdoorCutawayRange then
-        local range = math.max(4, math.min(20, tonumber(cutawayRange:getValue()) or 10))
-        cutawayRange:setValue(range)
-        OldPointBridge.setOutdoorCutawayRange(range)
     end
     pushMirror()
     if migratedMinimum then PZAPI.ModOptions:save() end
