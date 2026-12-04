@@ -12,7 +12,15 @@ import zombie.ui.UIManager;
 
 /** Adapts vanilla camera pan to the overhead view. */
 public final class AimCamera {
+    /** UIManager's UI lists change on the main thread; the render thread reads this copy instead. */
+    private static volatile boolean uiForcesCursor;
+
     private AimCamera() {}
+
+    /** Called on the main thread each overhead frame. */
+    static void sampleUi() {
+        uiForcesCursor = UIManager.isForceCursorVisible();
+    }
 
     /**
      * Whether vanilla would hide the mouse pointer while aiming (IsoPlayer.updateCursorVisibility): aiming, alive,
@@ -28,7 +36,7 @@ public final class AimCamera {
                 && !player.isDead()
                 && !core.getOptionShowCursorWhileAiming()
                 && core.getIsoCursorVisibility() != 0
-                && !UIManager.isForceCursorVisible()
+                && !uiForcesCursor
                 && !GameTime.isGamePaused()
                 && !SettingsWindow.shown()
                 && !Pointer.overUI();
