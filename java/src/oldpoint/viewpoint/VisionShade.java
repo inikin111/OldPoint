@@ -5,6 +5,7 @@ import viewpoint.platform.GlProgram;
 import viewpoint.render.FrameContext;
 import viewpoint.render.SceneData;
 import viewpoint.render.WorldRenderer;
+import zombie.characters.IsoPlayer;
 
 /**
  * Overhead shading of everything outside the player's field of view, applied in the lighting pass so the arc
@@ -24,6 +25,8 @@ public final class VisionShade {
         uniform uvec4 uOPVisionBits[32];
         uniform vec4 uOPVisionGrid;
         uniform vec3 uOPVisionOrigin;
+        uniform vec4 uOPSearch;
+        uniform vec3 uOPSearchCentre;
         float oldPointSeen(vec2 c) {
           if (c.x < 0.0 || c.y < 0.0 || c.x > 63.0 || c.y > 63.0) return 1.0;
           int i = int(c.y) * 64 + int(c.x);
@@ -63,12 +66,25 @@ public final class VisionShade {
           if (uOPVisionHeading.y >= 3.1) outside = 0.0;
           return outside * (1.0 - near);
         }
+        void oldPointSearch(vec3 p) {
+          // Vanilla search mode: darken and desaturate beyond the search radius, with a gradient either side.
+          float d = length((p - uOPSearchCentre).xz);
+          float a = smoothstep(max(0.0, uOPSearch.x - 1.0), uOPSearch.x + 1.0, d) * uOPSearch.w;
+          if (a <= 0.0) return;
+          vec3 c = fragColor.rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(c, vec3(l), a * uOPSearch.z);
+          fragColor.rgb = c * (1.0 - uOPSearch.y * a);
+        }
         void main() {
           oldPointLightMain();
-          if (uOPVisionMode < 0.5) return;
+          bool opSearch = uOPSearch.w > 0.0;
+          if (uOPVisionMode < 0.5 && !opSearch) return;
           float opDepth = texture(uDepth, vUv).r;
           if (opDepth >= 0.9999999) return;
           vec3 opPos = scenePos(vUv, opDepth);
+          if (opSearch) oldPointSearch(opPos);
+          if (uOPVisionMode < 0.5) return;
           float o = max(oldPointOutsideView(opPos), oldPointHidden(opPos)) * uOPVisionStrength;
           if (o <= 0.0) return;
           vec3 c = fragColor.rgb;
@@ -83,6 +99,12 @@ public final class VisionShade {
         """;
 
     private static volatile int mode = OFF;
+    private static volatile boolean searching;
+    private static volatile float searchRadius, searchDarkness, searchDesaturation;
+    /** Vanilla's search overlay fades in and out over about this long. */
+    private static final float SEARCH_FADE_SECONDS = 0.5f;
+    private static float searchFade;
+    private static long searchFadeAt;
     private static volatile float strength = 0.7f;
     private static Field frameField;
     private static boolean failed, reported;
@@ -92,6 +114,38 @@ public final class VisionShade {
     public static void configure(int value, double percent) {
         mode = Math.max(OFF, Math.min(GRADE, value));
         strength = (float) Math.max(0, Math.min(1, percent / 100.0));
+    }
+
+    /** Search (foraging) mode state from ISSearchManager, sent from Lua each tick while overhead. */
+    public static void setSearch(boolean on, double radius, double darkness, double desaturation) {
+        searching = on;
+        searchRadius = (float) Math.max(0, radius);
+        searchDarkness = (float) Math.max(0, Math.min(1, darkness));
+        searchDesaturation = (float) Math.max(0, Math.min(1, desaturation));
+    }
+
+    private static float searchFade() {
+        long now = System.nanoTime();
+        float step = searchFadeAt == 0 ? 1 : (now - searchFadeAt) / 1e9f / SEARCH_FADE_SECONDS;
+        searchFadeAt = now;
+        boolean on = searching && CameraController.topDownActive();
+        searchFade = Math.max(0, Math.min(1, searchFade + (on ? step : -step)));
+        return searchFade;
+    }
+
+    private static void searchUniforms(GlProgram program, SceneData scene) {
+        float fade = searchFade();
+        IsoPlayer player = IsoPlayer.getInstance();
+        if (fade <= 0 || scene == null || player == null) {
+            program.set("uOPSearch", 0f, 0f, 0f, 0f);
+            return;
+        }
+        program.set("uOPSearch", searchRadius, searchDarkness, searchDesaturation, fade);
+        program.set(
+                "uOPSearchCentre",
+                (float) (-player.getX() - scene.originX),
+                (float) (player.getZ() * 2.4494896 - scene.originY),
+                (float) (-player.getY() - scene.originZ));
     }
 
     /** Wrap each light pass (base and shader packs) so the shading runs after its own output. */
@@ -118,7 +172,9 @@ public final class VisionShade {
         if (!program.has(MODE)) {
             return;
         }
-        SceneData scene = failed || mode == OFF ? null : scene();
+        SceneData frameScene = failed ? null : scene();
+        searchUniforms(program, frameScene);
+        SceneData scene = mode == OFF ? null : frameScene;
         VisionSystem.Visual v = scene == null ? null : VisionSystem.visual(scene);
         if (v == null) {
             program.set(MODE, 0f);
