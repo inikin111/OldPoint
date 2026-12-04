@@ -244,8 +244,9 @@ public final class Bridge {
         ImprovedAim.draw();
     }
 
-    public static void setSearchOverlay(boolean on, double radius, double darkness, double desaturation) {
-        VisionShade.setSearch(on, radius, darkness, desaturation);
+    public static void setSearchOverlay(boolean on, double radius, double darkness, double desaturation,
+            double blur) {
+        SearchShade.setSearch(on, radius, darkness, desaturation, blur);
     }
 
     public static void improvedAimHit(Object target, Object attacker, Object bodyPart, Object weapon) {
@@ -937,6 +938,7 @@ public final class Bridge {
             source = PlayerOutline.shader(path, source);
             source = VisionIndicator.shader(path, source);
             source = VisionShade.shader(path, source);
+            source = SearchShade.shader(path, source);
             source = OpeningSource.library(path, source);
             source = TreeCards.library(path, source);
             source = Interior.shader(path, source);
@@ -954,6 +956,7 @@ public final class Bridge {
             Interior.uniforms(program);
             OverheadWeather.uniforms(program);
             VisionShade.uniforms(program);
+            SearchShade.uniforms(program);
         }
     }
 
