@@ -244,6 +244,10 @@ public final class Bridge {
         ImprovedAim.draw();
     }
 
+    public static void setSearchOverlay(boolean on, double radius, double darkness, double desaturation) {
+        VisionShade.setSearch(on, radius, darkness, desaturation);
+    }
+
     public static void improvedAimHit(Object target, Object attacker, Object bodyPart, Object weapon) {
         ImprovedAim.hit(target, attacker, bodyPart, weapon);
     }
