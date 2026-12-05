@@ -322,7 +322,7 @@ public final class VisionHeadingTest {
         Frame frame = new Frame();
         frame.scene.projection.setPerspective(Layout.FOV, 16f / 9f, 0.05f, 400f);
         Pointer.snapshot(frame, 0, 100, 100, 0, 0, 0, 1920, 1080, 0);
-        GamepadAim aim = new GamepadAim();
+        GamepadAim aim = (GamepadAim) field(GamepadAim.class, "local").get(null);
         var cursor = new zombie.iso.Vector2();
         // Exercise the real game's binding implementations, replacing only device reads.
         // Reproduce game aim on the mapped right trigger (RB in the user's config), VP aim on LT.
@@ -386,9 +386,16 @@ public final class VisionHeadingTest {
                     }
                     if (held) {
                         float beforeX = cursor.x, beforeY = cursor.y;
+                        var beforePan = new zombie.iso.Vector2();
+                        GamepadAim.cameraPan(beforePan);
                         time += 10_000_000L;
                         if (!aim.resolveStick(player, 1920, 1080, cursor, false, 0, 0, false, time)) {
                             throw new AssertionError("Neutral stick dropped the shot cursor to vanilla");
+                        }
+                        var afterPan = new zombie.iso.Vector2();
+                        GamepadAim.cameraPan(afterPan);
+                        if (beforePan.getLength() < 0.01 || beforePan.x != afterPan.x || beforePan.y != afterPan.y) {
+                            throw new AssertionError("Neutral stick must retain distant camera pan");
                         }
                         if (Math.abs(cursor.x - beforeX) > 0.01 || Math.abs(cursor.y - beforeY) > 0.01) {
                             throw new AssertionError("Neutral stick must hold the cursor at its last position");

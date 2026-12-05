@@ -58,6 +58,11 @@ public final class GamepadMotionTest {
         motion.reset();
         move(motion, 1, 1, 1, 2_000_000_000L, out);
         near(out.x, 100, "new aiming session starts at supplied position");
+        float[] candidates = {17, 1, 2, 3, 0, 23, 4, 5, 6, 0};
+        if (BallisticsAim.restrictCameraHits(23, candidates, 2) != 1 || candidates[0] != 23 || candidates[1] != 4
+                || BallisticsAim.restrictCameraHits(17, candidates, 1) != 0) {
+            throw new AssertionError("Switching targets must discard hits from the previous zombie");
+        }
         Bridge.configureGamepadAim(0.2, false);
         Bridge.setLockSensitivity(4);
         near(GamepadAim.gain, 0.2f, "aim multiplier");

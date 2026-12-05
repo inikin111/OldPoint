@@ -25,6 +25,7 @@ public final class BallisticsAim {
     private static final class Scratch {
         final Vector3f position = new Vector3f(), direction = new Vector3f(), ground = new Vector3f();
         final Quaternionf rotation = new Quaternionf();
+        final Vector3 assisted = new Vector3();
     }
 
     private static final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
@@ -213,11 +214,15 @@ public final class BallisticsAim {
         Bullet.updateBallisticsAimReticleQuaternion(id, rotation.x, rotation.y, rotation.z, rotation.w);
         // The reticle ray starts at the camera. Character-facing fallback still
         // uses the projected ground point when native picking finds no body.
-        controller.getIsoAimingPosition().set(work.ground.x, work.ground.z, work.ground.y / HEIGHT_SCALE);
+        if (GamepadAim.assistedPoint(player, work.assisted)) {
+            controller.getIsoAimingPosition().set(work.assisted);
+        } else {
+            controller.getIsoAimingPosition().set(work.ground.x, work.ground.z, work.ground.y / HEIGHT_SCALE);
+        }
         changed.put(controller, id);
     }
 
-    private static int restrictCameraHits(int targetId, float[] hits, int count) {
+    static int restrictCameraHits(int targetId, float[] hits, int count) {
         int kept = 0;
         for (int i = 0; i < Math.min(count, hits.length / 5); i++) {
             if ((int) hits[i * 5] == targetId) {
@@ -246,7 +251,7 @@ public final class BallisticsAim {
         BallisticsController controller = (BallisticsController) value;
         IsoPlayer player = owner(controller);
         var target = GamepadAim.targetFor(player);
-        if (target == null) {
+        if (target == null || !changed.containsKey(controller)) {
             return;
         }
         try {
@@ -267,13 +272,20 @@ public final class BallisticsAim {
             return;
         }
         BallisticsController controller = (BallisticsController) value;
-        if (owner(controller) == null
-                || !changed.containsKey(controller)
-                || controller.getNumberOfCameraTargets() <= 0) {
+        IsoPlayer player = owner(controller);
+        if (player == null
+                || !changed.containsKey(controller)) {
             return;
         }
         float[] hits = controller.getCameraTargets();
-        if (hits.length < 5 || !Float.isFinite(hits[1]) || !Float.isFinite(hits[2]) || !Float.isFinite(hits[3])) {
+        // The previous query can still describe A after the reticle has snapped to B.
+        // Drop mismatched live/cached hits before vanilla computes its firing direction.
+        var target = GamepadAim.targetFor(player);
+        if (target != null) {
+            filterLockedCameraTargets(controller);
+        }
+        if (controller.getNumberOfCameraTargets() <= 0 || hits.length < 5 || !Float.isFinite(hits[1])
+                || !Float.isFinite(hits[2]) || !Float.isFinite(hits[3])) {
             return;
         }
         try {
@@ -379,5 +391,39 @@ public final class BallisticsAim {
         public static void enter(@Patch.This Object controller) {
             BallisticsAim.refreshTarget(controller);
         }
+
+        @Patch.OnExit
+        public static void exit(@Patch.This Object controller, @Patch.Argument(0) IsoGameCharacter actor,
+                @Patch.Argument(1) BallisticsController.AimingVectorParameters parameters,
+                @Patch.Return(readOnly = false) boolean result) {
+            if (!result) {
+                result = BallisticsAim.assistedVector(controller, actor, parameters);
+            }
+        }
+    }
+
+    public static boolean assistedVector(Object value, IsoGameCharacter actor,
+            BallisticsController.AimingVectorParameters parameters) {
+        BallisticsController controller = (BallisticsController) value;
+        IsoPlayer player = owner(controller);
+        if (player == null || actor != player || !changed.containsKey(controller)
+                || !GamepadAim.assistedPoint(player, probe.get().assisted)) {
+            return false;
+        }
+        Vector3 point = probe.get().assisted;
+        float dx = point.x - player.getAimOriginPosX(), dy = point.y - player.getAimOriginPosY();
+        float dz = point.z - player.getAimOriginPosZ();
+        double horizontal = Math.hypot(dx, dy);
+        if (!(horizontal > 0.0001) || !Float.isFinite(dz)) {
+            return false;
+        }
+        parameters.targetPosition.set(point);
+        parameters.muzzlePosition.set(controller.getMuzzlePosition());
+        parameters.muzzleDirection.set(controller.getMuzzleDirection());
+        parameters.desiredForward.set(dx, dy, dz);
+        parameters.desiredForward.normalize();
+        parameters.desiredForward2f.set((float) (dx / horizontal), (float) (dy / horizontal));
+        parameters.desiredForwardPitchRads = (float) Math.atan2(dz, horizontal) * HEIGHT_SCALE;
+        return true;
     }
 }
