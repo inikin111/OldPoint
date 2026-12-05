@@ -91,9 +91,82 @@ public final class ProjectionDepthTest {
         inline("IrisCameraPatch", "viewpoint.render.IrisUniforms", "camera");
         inline("UpscalePatch", "viewpoint.render.VendorInputs", "describe");
         inline("Bridge$SettingsTabsPatch", "viewpoint.platform.SettingsPages", "body");
+        inline("HeldControllerAim$InputPatch", "zombie.characters.component.CharacterInputComponent",
+                "isAimKeyDownInternal");
         floorOverlay();
+        nearGamepadCursor();
+        for (int height : new int[] {63, 128, 257, 512}) {
+            int width = height / 2;
+            int hotspotX = Math.round(557 - CursorScale.ringOffset(width, true));
+            int hotspotY = Math.round(318 - CursorScale.ringOffset(height, false));
+            close(hotspotX - width / 2 + width * 65.5f / 128, 557, 0.51f);
+            close(hotspotY - height / 2 + height * 229f / 256, 318, 0.51f);
+        }
         inline("FloorOverlayDepth$PackPlacementPatch", "viewpoint.world.PackGather", "place");
-        System.out.println("PASS: all 7 production patches inline into the actual installed Viewpoint methods");
+        inline("ControllerItemMenu$PanelScope", "viewpoint.interact.LootPanel", "render");
+        inline("ControllerItemMenu$PanelOffset", "viewpoint.platform.LiveSettings$Number", "get");
+        inline("ControllerItemMenu$PanelWidth", "zombie.core.Core", "getScreenWidth");
+        inline("ControllerItemMenu$PanelHeight", "zombie.core.Core", "getScreenHeight");
+        inline("ControllerItemMenu$ScalePatch", "viewpoint.interact.MenuStyle", "frame");
+        inline("ControllerLootGroup$GroupPatch", "viewpoint.interact.LootTargets", "aimed");
+        inline("ControllerLootGroup$SamePatch", "viewpoint.interact.LootTargets$Target", "same");
+        float[] lootRay = new float[6];
+        for (int i = 0; i < 8; i++) {
+            float x = (float) Math.cos(i * Math.PI / 4);
+            float y = (float) Math.sin(i * Math.PI / 4);
+            ControllerItemMenu.facingRay(100, 200, -1, x, y, lootRay);
+            close(lootRay[0], 100, 0);
+            close(lootRay[1], 200, 0);
+            close(lootRay[2], 1 - 2.4494896f, 0.00001f);
+            close(lootRay[3] * y - lootRay[4] * x, 0, 0.00001f);
+            close(lootRay[3] * lootRay[3] + lootRay[4] * lootRay[4] + lootRay[5] * lootRay[5], 1, 0.00001f);
+            if (lootRay[5] >= 0) {
+                throw new AssertionError("Controller interaction must look down towards nearby furniture");
+            }
+        }
+        System.out.println("PASS: player-facing loot ray and controller menu patches inline into installed targets");
+    }
+
+    private static void nearGamepadCursor() {
+        Frame frame = new Frame();
+        int width = 1920;
+        int height = 1080;
+        float px = 8000;
+        float py = 11000;
+        float floor = 1;
+        frame.scene.originX = -px;
+        frame.scene.originY = 2.4494896f;
+        frame.scene.originZ = -py;
+        frame.eyeX = 2;
+        frame.eyeZ = -1;
+        frame.scene.projection.setPerspective(Layout.FOV, (float) width / height, 0.05f, 600);
+        float[] center = new float[2];
+        float[] screen = new float[2];
+        var cursor = new zombie.iso.Vector2();
+        for (int distance : new int[] {10, 88, 250}) {
+            for (double yaw : new double[] {0, 1.2, 3.4}) {
+                Pointer.snapshot(frame, (float) Math.cos(yaw) * distance, distance * 0.75f,
+                        (float) Math.sin(yaw) * distance, 0, 0, 0, width, height, 0.35f);
+                if (!Pointer.project(px, py, Pointer.groundHeight(floor), center, 0)) {
+                    throw new AssertionError("Player is outside the test camera");
+                }
+                for (int i = 0; i < 8; i++) {
+                    float x = (float) Math.cos(i * Math.PI / 4);
+                    float y = (float) Math.sin(i * Math.PI / 4);
+                    if (!GamepadAim.nearCursor(px, py, floor, x, y, screen, cursor)) {
+                        throw new AssertionError("No nearby reticle");
+                    }
+                    float dx = cursor.x - center[0];
+                    float dy = cursor.y - center[1];
+                    close((float) ((dx * x + dy * y) / Math.hypot(dx, dy)), 1, 0.001f);
+                    if (!Pointer.ground(floor, cursor.x, cursor.y, cursor)) {
+                        throw new AssertionError("Reticle missed the player's floor");
+                    }
+                    close((float) Math.hypot(cursor.x - px, cursor.y - py), 1.5f, 0.002f);
+                }
+            }
+        }
+        System.out.println("PASS: nearby gamepad reticle stays 1.5 tiles away across zoom, rotation and stick bearings");
     }
 
     private static void floorOverlay() throws Exception {

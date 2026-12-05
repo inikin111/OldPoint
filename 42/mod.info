@@ -1,7 +1,7 @@
 name=OldPoint
 id=OldPoint
-author=sinksky
-modversion=0.6.161
+author=sinksky、卧龙锅巴、Pantstain
+modversion=0.6.163
 versionMin=42.22
 require=Viewpoint
 javaJarFile=media/java/client/OldPoint.jar

@@ -140,8 +140,9 @@ tiltCurve:addItem(getText("UI_OldPoint_TiltLinear"))
 local debugMenu = options:addTickBox("showDebugMenu", getText("UI_OldPoint_ShowDebugMenu"), false,
     getText("UI_OldPoint_ShowDebugMenuHelp"))
 
-local padGain = options:addSlider("gamepadAimSensitivity", getText("UI_OldPoint_PadGain"), 25, 200, 5, 50)
-local lockGain = options:addSlider("gamepadLockSensitivity", getText("UI_OldPoint_LockGain"), 10, 200, 5, 50)
+-- New IDs reset the old percentage-based values once; both menus share these multipliers.
+local padGain = options:addSlider("gamepadAimSpeed", getText("UI_OldPoint_PadGain"), 0.2, 4, 0.1, 1)
+local lockGain = options:addSlider("gamepadLockSpeed", getText("UI_OldPoint_LockGain"), 0.2, 4, 0.1, 1)
 local padAssist = options:addTickBox("gamepadAimAssist", getText("UI_OldPoint_PadAssist"), false)
 local padHead = options:addTickBox("gamepadAssistHead", getText("UI_OldPoint_PadHead"), false)
 
@@ -201,7 +202,9 @@ local function registerMirror()
                 OldPointBridge.settingsToggle(option.id, option.name, section, help, option:getValue() == true)
             elseif option.type == "slider" then
                 -- Register the neutral reset point; applyOptions then syncs the player's saved angle.
-                local initial = option == verticalViewAdjustment and 0 or (tonumber(option:getValue()) or option.value)
+                local initial = option == verticalViewAdjustment and 0
+                    or (option == padGain or option == lockGain) and 1
+                    or (tonumber(option:getValue()) or option.value)
                 OldPointBridge.settingsNumber(option.id, option.name, section, help,
                     option.min, option.max, option.step, initial)
             elseif option.type == "combobox" then
@@ -246,6 +249,10 @@ local function pullMirror()
         if value and value == value then
             if option.type == "tickbox" then option:setValue(value ~= 0)
             elseif option.type == "combobox" then option:setValue(math.floor(value) + 1)
+            elseif option.type == "slider" then
+                local step = option.step or 1
+                local snapped = option.min + math.floor((value - option.min) / step + 0.5) * step
+                option:setValue(math.max(option.min, math.min(option.max, snapped)))
             else option:setValue(math.floor(value + 0.5)) end
         end
     end

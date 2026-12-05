@@ -30,6 +30,12 @@ public final class VisionHeadingTest {
     private static final String LIGHTING = "zombie/iso/LightingJNI";
     private static final String SHADE = "oldpoint/viewpoint/VisionShade";
     private static final String PROGRAM = "viewpoint/platform/GlProgram";
+    private static final String GAMEPAD = "oldpoint/viewpoint/GamepadAim";
+    private static final boolean[] physicalButtons = new boolean[17];
+    private static zombie.input.JoypadAxis1d heldAxis;
+    private static zombie.input.JoypadButton heldButton;
+    private static boolean nativeLookHeld;
+    private static float stickLength = 1;
     private static double nativeHeading;
     private static float nativeCone;
     private static float shadeMode;
@@ -42,7 +48,11 @@ public final class VisionHeadingTest {
             public byte[] transform(ClassLoader loader, String type, Class<?> existingClass,
                     ProtectionDomain domain, byte[] bytes) {
                 boolean lighting = LIGHTING.equals(type);
-                if (!lighting && !SHADE.equals(type)) {
+                boolean gamepad = GAMEPAD.equals(type);
+                boolean nativeBinding = type.equals("zombie/characters/CharacterJoypadButtonBinding$Axis1dMinMaxBinding")
+                        || type.equals("zombie/characters/CharacterJoypadButtonBinding$Axis2dMinMaxBinding")
+                        || type.equals("zombie/characters/CharacterJoypadButtonBinding$JoypadButtonBinding");
+                if (!lighting && !gamepad && !nativeBinding && !SHADE.equals(type)) {
                     return null;
                 }
                 ClassReader reader = new ClassReader(bytes);
@@ -52,14 +62,28 @@ public final class VisionHeadingTest {
                     public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
                             String[] exceptions) {
                         MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (lighting ? !name.equals("updatePlayer") : !name.equals("uniforms")) {
+                        String target = lighting ? "updatePlayer" : gamepad ? "distanceAimHeld"
+                                : nativeBinding ? "isDown" : "uniforms";
+                        if (!name.equals(target)) {
                             return method;
                         }
                         return new MethodVisitor(Opcodes.ASM9, method) {
                             @Override
                             public void visitMethodInsn(int opcode, String owner, String name, String descriptor,
                                     boolean isInterface) {
-                                if (lighting && owner.equals(LIGHTING) && name.equals("playerSet")) {
+                                if (nativeBinding && (owner.equals("zombie/input/JoypadAxis1d")
+                                        || owner.equals("zombie/input/JoypadAxis2d")
+                                        || owner.equals("zombie/input/JoypadButton"))) {
+                                    opcode = Opcodes.INVOKESTATIC;
+                                    descriptor = "(L" + owner + ";" + descriptor.substring(1);
+                                    owner = Type.getInternalName(VisionHeadingTest.class);
+                                } else if (gamepad && owner.equals("viewpoint/platform/PadInput") && name.equals("sample")) {
+                                    owner = Type.getInternalName(VisionHeadingTest.class);
+                                } else if (gamepad && owner.equals("zombie/input/JoypadManager") && name.equals("isRBPressed")) {
+                                    opcode = Opcodes.INVOKESTATIC;
+                                    descriptor = "(L" + owner + ";" + descriptor.substring(1);
+                                    owner = Type.getInternalName(VisionHeadingTest.class);
+                                } else if (lighting && owner.equals(LIGHTING) && name.equals("playerSet")) {
                                     owner = Type.getInternalName(VisionHeadingTest.class);
                                 } else if (!lighting && owner.equals(PROGRAM)
                                         && (name.equals("has") || name.equals("set"))) {
@@ -75,6 +99,41 @@ public final class VisionHeadingTest {
                 return writer.toByteArray();
             }
         });
+    }
+
+    public static void sample(int controller, boolean[] out) {
+        if (controller != 0) {
+            throw new AssertionError("Wrong controller sampled");
+        }
+        System.arraycopy(physicalButtons, 0, out, 0, physicalButtons.length);
+    }
+
+    public static float getValue(zombie.input.JoypadAxis1d axis, int controller) {
+        if (controller != 0) {
+            throw new AssertionError("Wrong native controller sampled");
+        }
+        return axis == heldAxis ? 1 : 0;
+    }
+
+    public static boolean isDown(zombie.input.JoypadButton button, int controller) {
+        if (controller != 0) {
+            throw new AssertionError("Wrong native controller sampled");
+        }
+        return button == heldButton;
+    }
+
+    public static boolean isRBPressed(zombie.input.JoypadManager manager, int controller) {
+        if (controller != 0) {
+            throw new AssertionError("Wrong native look controller sampled");
+        }
+        return nativeLookHeld;
+    }
+
+    public static float getLength(zombie.input.JoypadAxis2d axis, int controller) {
+        if (controller != 0 || axis != zombie.input.JoypadAxis2d.RightStick) {
+            throw new AssertionError("Wrong original-preset aiming stick sampled");
+        }
+        return stickLength;
     }
 
     public static void playerSet(float worldX, float worldY, float worldZ, float lookX, float lookY,
@@ -108,6 +167,7 @@ public final class VisionHeadingTest {
     public static void main(String[] args) throws Exception {
         Unsafe allocator = (Unsafe) field(Unsafe.class, "theUnsafe").get(null);
         TestPlayer player = (TestPlayer) allocator.allocateInstance(TestPlayer.class);
+        player.controller = true;
         player.stats = new Stats();
         player.moodles = new Moodles(player);
         player.vehicle = (BaseVehicle) allocator.allocateInstance(BaseVehicle.class);
@@ -124,6 +184,10 @@ public final class VisionHeadingTest {
         ClimateManager.getInstance().setDayLightStrength(1.0f);
         View.enabled = true;
         field(CameraController.class, "topDown").setBoolean(null, true);
+        verifyGamepadReach(player);
+        verifyHeldAim(player);
+        verifyControllerMenu(player);
+        verifyControllerCamera(player);
         VisionSystem.configure(true, 0);
 
         Frame frame = new Frame();
@@ -153,6 +217,68 @@ public final class VisionHeadingTest {
         seats.set(player.vehicle, new BaseVehicle.Passenger[] {null, driver});
         assertShadeMatchesNative("passenger in a reversing car", frame, player, VisionShade.DARKEN);
         System.out.println("PASS outside-field-of-view shading matches native lighting in seven driving scenarios");
+    }
+
+    private static void verifyControllerCamera(TestPlayer player) throws Exception {
+        BaseVehicle savedVehicle = player.vehicle;
+        Field topDown = field(CameraController.class, "topDown");
+        Field fixed = field(CameraController.class, "nativeFixedView");
+        Field orbit = field(CameraController.class, "orbitYaw");
+        float savedYaw = orbit.getFloat(null);
+        try {
+            player.vehicle = null;
+            Bridge.setControllerCameraPanel(true);
+            if (!Bridge.controllerCameraPanelActive() || !Bridge.hideItemMenu()) {
+                throw new AssertionError("Held L3 must own input and hide the loot menu");
+            }
+            if (GamepadAim.cursor(player, 1920, 1080, new zombie.iso.Vector2(), true)) {
+                throw new AssertionError("L3 camera stick must not move the aim cursor");
+            }
+            player.controller = false;
+            if (Bridge.controllerCameraPanelActive()) {
+                throw new AssertionError("L3 panel must not affect keyboard input");
+            }
+            player.controller = true;
+            topDown.setBoolean(null, false);
+            if (Bridge.controllerCameraPanelActive()) {
+                throw new AssertionError("L3 panel must not affect other camera modes");
+            }
+            topDown.setBoolean(null, true);
+            Zoom.configure(30, 320, true, 50);
+            for (int expected : new int[] {80, 130, 180, 230, 280, 320, 320}) {
+                Zoom.controllerAdjust(1, .016, true);
+                if (Math.abs(Zoom.renderedFactor() * 100 - expected) > .01) {
+                    throw new AssertionError("L3 stepped zoom must respect configured range");
+                }
+            }
+            for (int i = 0; i < 10; i++) {
+                Zoom.controllerAdjust(-1, .016, true);
+            }
+            if (Math.abs(Zoom.renderedFactor() * 100 - 30) > .01) {
+                throw new AssertionError("L3 zoom-in must stop at minimum");
+            }
+            fixed.setBoolean(null, false);
+            CameraController.controllerOrbit(1, .1);
+            if (orbit.getFloat(null) == savedYaw) {
+                throw new AssertionError("L3 horizontal input must orbit");
+            }
+            fixed.setBoolean(null, true);
+            float fixedYaw = orbit.getFloat(null);
+            CameraController.controllerOrbit(-1, .1);
+            if (orbit.getFloat(null) != fixedYaw) {
+                throw new AssertionError("Fixed-view mode must prevent orbit");
+            }
+        } finally {
+            Bridge.setControllerCameraPanel(false);
+            player.controller = true;
+            player.vehicle = savedVehicle;
+            fixed.setBoolean(null, false);
+            orbit.setFloat(null, savedYaw);
+            viewpoint.input.Look.yaw = savedYaw;
+            topDown.setBoolean(null, true);
+            Zoom.configure(88, 600, false, 50);
+        }
+        System.out.println("PASS: L3 controller/overhead gate, input ownership, zoom limits and fixed-view orbit guard");
     }
 
     private static void assertShadeMatchesNative(String scenario, Frame frame, IsoPlayer player, int mode) {
@@ -192,12 +318,339 @@ public final class VisionHeadingTest {
         return field;
     }
 
+    private static void verifyGamepadReach(TestPlayer player) throws Exception {
+        Frame frame = new Frame();
+        frame.scene.projection.setPerspective(Layout.FOV, 16f / 9f, 0.05f, 400f);
+        Pointer.snapshot(frame, 0, 20, 20, 0, 0, 0, 1920, 1080, 0);
+        GamepadAim aim = new GamepadAim();
+        var cursor = new zombie.iso.Vector2();
+        // Exercise the real game's binding implementations, replacing only device reads.
+        // Reproduce game aim on the mapped right trigger (RB in the user's config), VP aim on LT.
+        var input = viewpoint.platform.PadInput.class;
+        boolean[] down = (boolean[]) field(input, "down").get(null);
+        boolean[] savedDown = down.clone();
+        boolean savedActive = field(input, "buttonsActive").getBoolean(null);
+        field(input, "buttonsActive").setBoolean(null, false);
+        java.util.Arrays.fill(down, false);
+        int aimButton = viewpoint.platform.PadBinds.AIM.chord().button();
+        var precision = zombie.characters.CharacterJoypadButtonBinding.PrecisionAim;
+        Field binding = field(precision.getClass(), "binding");
+        Object savedBinding = binding.get(precision);
+        player.precision = true;
+        long time = 1_000_000_000L;
+        try {
+            for (int mapping = 0; mapping < 3; mapping++) {
+                if (mapping == 0) {
+                    precision.setBinding(zombie.input.JoypadAxis1d.RightTrigger, 0.5f);
+                } else if (mapping == 1) {
+                    precision.setBinding(zombie.input.JoypadButton.LeftBump);
+                } else {
+                    // Exact assignment from vanilla gamepadBinding.presets.Original.
+                    precision.setBinding(zombie.input.JoypadAxis2d.RightStick, .01f, 2f);
+                }
+                for (boolean held : new boolean[] {false, true, true, false, false}) {
+                    // Deliberately disagree: VP's independent aim button must NOT drive overhead reach.
+                    physicalButtons[aimButton] = !held;
+                    heldAxis = held && mapping == 0 ? zombie.input.JoypadAxis1d.RightTrigger : null;
+                    heldButton = held && mapping == 1 ? zombie.input.JoypadButton.LeftBump : null;
+                    nativeLookHeld = held;
+                    if (mapping == 2 && !precision.isDown(0)) {
+                        throw new AssertionError("Original preset precision aim must remain down with the stick pushed");
+                    }
+                    if (viewpoint.platform.PadBinds.AIM.held()) {
+                        throw new AssertionError("Test must reproduce stale VP input cache");
+                    }
+                    for (int i = 0; i < 8; i++) {
+                        float x = (float) Math.cos(i * Math.PI / 4);
+                        float y = (float) Math.sin(i * Math.PI / 4);
+                        for (int tick = 0; tick < (held ? 400 : 1); tick++) {
+                            time += 10_000_000L;
+                            if (!aim.resolveStick(player, 1920, 1080, cursor, true, x, y, false, time)) {
+                                throw new AssertionError("No stick cursor");
+                            }
+                        }
+                        if (held) {
+                            double edge = Math.min(Math.min(cursor.x, 1920 - cursor.x), Math.min(cursor.y, 1080 - cursor.y));
+                            if (Math.abs(edge - 32) > 0.01) {
+                                throw new AssertionError("Precision aim cannot reach screen edge: " + edge);
+                            }
+                        } else if (!Pointer.ground(player.getZ(), cursor.x, cursor.y, cursor)
+                                || Math.abs(Math.hypot(cursor.x - player.getX(), cursor.y - player.getY()) - 1.5) > 0.002) {
+                            throw new AssertionError("Released aim is not centred on the player");
+                        }
+                    }
+                    if (held) {
+                        float beforeX = cursor.x, beforeY = cursor.y;
+                        time += 10_000_000L;
+                        if (!aim.resolveStick(player, 1920, 1080, cursor, false, 0, 0, false, time)) {
+                            throw new AssertionError("Neutral stick dropped the shot cursor to vanilla");
+                        }
+                        if (Math.abs(cursor.x - beforeX) > 0.01 || Math.abs(cursor.y - beforeY) > 0.01) {
+                            throw new AssertionError("Neutral stick must hold the cursor at its last position");
+                        }
+                    }
+                }
+            }
+        } finally {
+            binding.set(precision, savedBinding);
+            heldAxis = null;
+            heldButton = null;
+            nativeLookHeld = false;
+            System.arraycopy(savedDown, 0, down, 0, down.length);
+            java.util.Arrays.fill(physicalButtons, false);
+            field(input, "buttonsActive").setBoolean(null, savedActive);
+            player.precision = false;
+        }
+        System.out.println("PASS: Default, remapped button and Original stick-aim presets retain near ring on release and far reach on hold");
+    }
+
+    private static void verifyHeldAim(TestPlayer player) throws Exception {
+        var precision = zombie.characters.CharacterJoypadButtonBinding.PrecisionAim;
+        var aim = zombie.characters.CharacterJoypadButtonBinding.Aim;
+        Field binding = field(precision.getClass(), "binding");
+        Object savedPrecision = binding.get(precision), savedAim = binding.get(aim);
+        BaseVehicle savedVehicle = player.vehicle;
+        var input = new TestInput();
+        player.input = input;
+        input.setJoypadBind(0);
+        player.vehicle = null;
+        try {
+            aim.setBinding(zombie.input.JoypadAxis2d.RightStick, .1f);
+            for (int mapping = 0; mapping < 3; mapping++) {
+                if (mapping == 0) {
+                    precision.setBinding(zombie.input.JoypadAxis2d.RightStick, .01f, 2f);
+                } else if (mapping == 1) {
+                    precision.setBinding(zombie.input.JoypadButton.LeftBump);
+                } else {
+                    precision.setBinding(zombie.input.JoypadAxis1d.RightTrigger, .5f);
+                }
+                stickLength = 0;
+                nativeLookHeld = true;
+                heldButton = mapping == 1 ? zombie.input.JoypadButton.LeftBump : null;
+                heldAxis = mapping == 2 ? zombie.input.JoypadAxis1d.RightTrigger : null;
+                for (int frame = 0; frame < 300; frame++) {
+                    if (!input.isAnyAimKeyDown()) {
+                        throw new AssertionError("Held mapped aim cancelled at neutral stick: " + mapping);
+                    }
+                }
+                nativeLookHeld = false;
+                heldButton = null;
+                heldAxis = null;
+                if (input.isAnyAimKeyDown()) {
+                    throw new AssertionError("Aim remained latched after physical release");
+                }
+            }
+            precision.setBinding(zombie.input.JoypadAxis2d.RightStick, .01f, 2f);
+            nativeLookHeld = true;
+            input.setJoypadIgnoreAim(true);
+            assertNoHeldAim(input, "UI ignores aim");
+            input.setJoypadIgnoreAim(false);
+            input.setJoypadIgnoreAimUntilCentered(true);
+            assertNoHeldAim(input, "UI waiting for neutral");
+            input.setJoypadIgnoreAimUntilCentered(false);
+            input.setJoypadButtonsActive(false);
+            assertNoHeldAim(input, "UI owns buttons");
+            input.setJoypadButtonsActive(true);
+            input.setIgnoreAimingInput(true);
+            assertNoHeldAim(input, "game ignores aiming input");
+            input.setIgnoreAimingInput(false);
+            Bridge.setControllerCameraPanel(true);
+            assertNoHeldAim(input, "L3 owns camera");
+            Bridge.setControllerCameraPanel(false);
+            field(CameraController.class, "topDown").setBoolean(null, false);
+            assertNoHeldAim(input, "another camera mode");
+            field(CameraController.class, "topDown").setBoolean(null, true);
+            player.vehicle = savedVehicle;
+            assertNoHeldAim(input, "vehicle must keep native posture");
+            player.vehicle = null;
+            player.controller = false;
+            assertNoHeldAim(input, "keyboard player");
+            player.controller = true;
+            if (HeldControllerAim.resolve(new TestInput(), false)) {
+                throw new AssertionError("Another character's input was modified");
+            }
+        } finally {
+            binding.set(precision, savedPrecision);
+            binding.set(aim, savedAim);
+            stickLength = 1;
+            nativeLookHeld = false;
+            heldButton = null;
+            heldAxis = null;
+            player.vehicle = savedVehicle;
+            player.controller = true;
+            player.input = null;
+            Bridge.setControllerCameraPanel(false);
+            field(CameraController.class, "topDown").setBoolean(null, true);
+        }
+        System.out.println("PASS: held aim survives neutral stick, releases immediately, respects UI/camera/vehicle gates");
+    }
+
+    private static void assertNoHeldAim(TestInput input, String scenario) {
+        if (input.isAnyAimKeyDown()) {
+            throw new AssertionError("Held aim escaped its scope: " + scenario);
+        }
+    }
+
+    private static final class TestInput extends zombie.characters.component.CharacterInputComponent {
+        @Override public zombie.characters.CharacterInputMode getInputMode() {
+            return zombie.characters.CharacterInputMode.GAMEPAD;
+        }
+        @Override public boolean isJoypadAimingAxisApplied() { return false; }
+        @Override public boolean isAimKeyDownInternal() {
+            return HeldControllerAim.resolve(this, super.isAimKeyDownInternal());
+        }
+    }
+
+    private static void verifyControllerMenu(TestPlayer player) throws Exception {
+        IsoPlayer previous = IsoPlayer.players[0];
+        IsoPlayer.players[0] = player;
+        Class<?> menu = Class.forName("viewpoint.interact.LootMenu");
+        Field shown = field(menu, "shown");
+        boolean previousShown = shown.getBoolean(null);
+        shown.setBoolean(null, true);
+        try {
+            Bridge.setItemMenuEnabled(true);
+            if (!Bridge.controllerItemMenuShown()) {
+                throw new AssertionError("Controller panel must suppress prompts when native menu is shown");
+            }
+            Class<?> panel = Class.forName("viewpoint.interact.LootPanel");
+            var offset = (viewpoint.platform.LiveSettings.Number) field(panel, "OFFSET_X").get(null);
+            float saved = offset.get();
+            ControllerItemMenu.beginPanel();
+            if (ControllerItemMenu.screenSize(1920, true) != 1888
+                    || ControllerItemMenu.offset(offset, saved) != 1
+                    || ControllerItemMenu.offset(new Object(), 0.25f) != 0.25f
+                    || offset.get() != saved) {
+                throw new AssertionError("Panel placement must be scoped and must not mutate settings");
+            }
+            if (ControllerItemMenu.layoutHeight(1080, 180) - 180 != Math.round(1080 * 0.74f)
+                    || ControllerItemMenu.layoutHeight(1080, 600) != 1016) {
+                throw new AssertionError("Short menu must align to prompts, long menu must remain inside bottom margin");
+            }
+            Class<?> style = Class.forName("viewpoint.interact.MenuStyle");
+            Field line = field(style, "line"), zoom = field(style, "zoom"), unit = field(style, "unit");
+            int oldLine = line.getInt(null);
+            float oldZoom = zoom.getFloat(null), oldUnit = unit.getFloat(null);
+            ControllerItemMenu.enlarge();
+            if (line.getInt(null) != Math.round(oldLine * 1.5f)
+                    || zoom.getFloat(null) != oldZoom * 1.5f || unit.getFloat(null) != oldUnit * 1.5f) {
+                throw new AssertionError("Controller panel words and spacing must grow together by 50 percent");
+            }
+            ControllerItemMenu.endPanel();
+            if (line.getInt(null) != oldLine || zoom.getFloat(null) != oldZoom || unit.getFloat(null) != oldUnit) {
+                throw new AssertionError("Menu scaling leaked into other VP panels");
+            }
+            if (ControllerItemMenu.screenSize(1920, true) != 1920
+                    || ControllerItemMenu.offset(offset, saved) != saved) {
+                throw new AssertionError("Panel placement leaked outside native menu drawing");
+            }
+            shown.setBoolean(null, false);
+            if (Bridge.controllerItemMenuShown()) {
+                throw new AssertionError("Prompts must return after the native menu closes");
+            }
+            player.controller = false;
+            if (Bridge.controllerItemMenuActive()) {
+                throw new AssertionError("Keyboard/mouse must keep native mouse targeting");
+            }
+            player.controller = true;
+            field(CameraController.class, "topDown").setBoolean(null, false);
+            if (Bridge.controllerItemMenuActive()) {
+                throw new AssertionError("First/third person must retain native menu behavior");
+            }
+            field(CameraController.class, "topDown").setBoolean(null, true);
+            Bridge.setItemMenuEnabled(false);
+            if (Bridge.controllerItemMenuActive()) {
+                throw new AssertionError("Disabled item menu must not activate controller targeting");
+            }
+            Bridge.setItemMenuEnabled(true);
+            verifyControllerGrouping(player);
+        } finally {
+            ControllerItemMenu.endPanel();
+            field(CameraController.class, "topDown").setBoolean(null, true);
+            Bridge.setItemMenuEnabled(false);
+            player.controller = true;
+            shown.setBoolean(null, previousShown);
+            IsoPlayer.players[0] = previous;
+        }
+        System.out.println("PASS: controller menu gate, prompt handoff and temporary panel placement");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyControllerGrouping(TestPlayer player) throws Exception {
+        Unsafe allocator = (Unsafe) field(Unsafe.class, "theUnsafe").get(null);
+        IsoGridSquare at = (IsoGridSquare) allocator.allocateInstance(IsoGridSquare.class);
+        IsoGridSquare elsewhere = (IsoGridSquare) allocator.allocateInstance(IsoGridSquare.class);
+        player.currentSquare = at;
+        Class<?> target = Class.forName("viewpoint.interact.LootTargets$Target");
+        var constructor = target.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var found = (java.util.List<Object>) field(Class.forName("viewpoint.interact.LootTargets"), "found").get(null);
+        java.util.List<Object> previous = new java.util.ArrayList<>(found);
+        found.clear();
+        try {
+            Object[] fixtures = new Object[4];
+            for (int i = 0; i < fixtures.length; i++) {
+                Object value = constructor.newInstance();
+                var object = (zombie.iso.IsoObject) allocator.allocateInstance(zombie.iso.IsoObject.class);
+                object.setSquare(i == 2 ? elsewhere : at);
+                field(target, "kind").setInt(value, 2);
+                field(target, "square").set(value, object.getSquare());
+                field(target, "object").set(value, object);
+                field(target, "locked").setBoolean(value, i == 3);
+                var containers = (java.util.List<Object>) field(target, "containers").get(value);
+                containers.add(allocator.allocateInstance(zombie.inventory.ItemContainer.class));
+                fixtures[i] = value;
+                found.add(value);
+            }
+            ControllerLootGroup.combine(fixtures[0]);
+            var containers = (java.util.List<Object>) field(target, "containers").get(fixtures[0]);
+            var object = (zombie.iso.IsoObject) field(target, "object").get(fixtures[0]);
+            if (containers.size() != 2 || ControllerLootGroup.objects(object).size() != 2) {
+                throw new AssertionError("Include same-square upper/lower containers, exclude other squares and locks");
+            }
+            ControllerLootGroup.combine(fixtures[0]);
+            if (containers.size() != 2) {
+                throw new AssertionError("Repeated grouping duplicated containers");
+            }
+            player.controller = false;
+            if (!ControllerLootGroup.objects(object).isEmpty()) {
+                throw new AssertionError("Keyboard input must never use square grouping");
+            }
+            if (ControllerLootGroup.same(fixtures[0], fixtures[0], true)
+                    || !ControllerLootGroup.same(fixtures[0], fixtures[0], true)) {
+                throw new AssertionError("Returning to mouse must invalidate the cached grouped target exactly once");
+            }
+        } finally {
+            player.controller = true;
+            player.currentSquare = null;
+            ControllerLootGroup.combine(null);
+            found.clear();
+            found.addAll(previous);
+        }
+        System.out.println("PASS: same-square controller grouping, duplicate suppression and locked/other-square isolation");
+    }
+
     private static final class TestPlayer extends IsoPlayer {
+        zombie.characters.component.CharacterInputComponent input;
+        @Override public zombie.characters.component.CharacterInputComponent getCharacterInputComponent() {
+            return input;
+        }
+        boolean controller = true;
+        @Override public zombie.characters.CharacterInputMode getInputMode() {
+            return controller ? zombie.characters.CharacterInputMode.GAMEPAD : zombie.characters.CharacterInputMode.KEYBOARD;
+        }
+        @Override public boolean isLocalPlayer() { return true; }
+        @Override public float getForwardDirectionX() { return 1; }
+        @Override public float getForwardDirectionY() { return 0; }
+        boolean precision;
+        @Override public boolean isPrecisionAimKeyDown() { return precision; }
+        @Override public int getJoypadBind() { return 0; }
         Stats stats;
         Moodles moodles;
         BaseVehicle vehicle;
         boolean aiming;
         boolean looking;
+        IsoGridSquare currentSquare;
 
         private TestPlayer() { super(null); }
 
@@ -205,6 +658,7 @@ public final class VisionHeadingTest {
         @Override public Moodles getMoodles() { return moodles; }
         @Override public BaseVehicle getVehicle() { return vehicle; }
         @Override public IsoGridSquare getSquare() { return null; }
+        @Override public IsoGridSquare getCurrentSquare() { return currentSquare; }
         @Override public boolean isDead() { return false; }
         @Override public boolean isAiming() { return aiming; }
         @Override public boolean isLookingWhileInVehicle() { return looking; }

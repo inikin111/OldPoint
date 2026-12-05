@@ -202,6 +202,19 @@ public final class Zoom {
         adjust(-direction);
     }
 
+    static synchronized void controllerAdjust(int direction, double seconds, boolean step) {
+        if (!CameraController.topDownActive()) {
+            return;
+        }
+        if (stepped) {
+            if (step) {
+                adjust(direction);
+            }
+        } else {
+            target = clamp(target * Math.exp(Math.signum(direction) * seconds * 0.8));
+        }
+    }
+
     private static void adjust(int direction) {
         if (stepped) {
             double offset = (target - minimum) / stepSize;

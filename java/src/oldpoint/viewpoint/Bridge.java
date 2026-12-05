@@ -13,7 +13,7 @@ import zombie.iso.Vector2;
 @Exposer.LuaClass(name = "OldPointBridge")
 public final class Bridge {
     static {
-        System.out.println("[OldPoint] loaded build 0.6.161: Viewpoint 0.1.7, game 42.22");
+        System.out.println("[OldPoint] loaded build 0.6.163: Viewpoint 0.1.7, game 42.22");
     }
 
     private Bridge() {}
@@ -206,11 +206,36 @@ public final class Bridge {
     }
 
     public static boolean hideItemMenu() {
-        return topDownActive() && !itemMenuEnabled;
+        return topDownActive() && (!itemMenuEnabled || ControllerCameraControl.active());
     }
 
-    public static void setLockSensitivity(double percent) {
-        GamepadAim.lockGain = (float) Math.max(0.1, Math.min(2, percent / 100));
+    public static void setControllerCameraPanel(boolean shown) {
+        ControllerCameraControl.show(shown);
+    }
+
+    public static boolean controllerCameraPanelActive() {
+        return ControllerCameraControl.active();
+    }
+
+    public static int updateControllerCameraPanel(double x, double y) {
+        return ControllerCameraControl.update(x, y);
+    }
+
+    public static boolean controllerItemMenuActive() {
+        var player = zombie.characters.IsoPlayer.players[0];
+        return itemMenuEnabled && topDownActive() && GamepadAim.bound(player) && !ControllerCameraControl.active();
+    }
+
+    public static boolean controllerItemMenuShown() {
+        return controllerItemMenuActive() && viewpoint.interact.LootMenu.shown();
+    }
+
+    public static java.util.ArrayList<zombie.iso.IsoObject> controllerItemMenuObjects(zombie.iso.IsoObject primary) {
+        return ControllerLootGroup.objects(primary);
+    }
+
+    public static void setLockSensitivity(double sensitivity) {
+        GamepadAim.lockGain = sensitivityGain(sensitivity);
     }
 
     public static void setAssistHead(boolean enabled) {
@@ -222,8 +247,12 @@ public final class Bridge {
     }
 
     public static void configureGamepadAim(double sensitivity, boolean assist) {
-        GamepadAim.gain = (float) Math.max(0.25, Math.min(2, sensitivity / 100));
+        GamepadAim.gain = sensitivityGain(sensitivity);
         GamepadAim.assist = assist;
+    }
+
+    private static float sensitivityGain(double value) {
+        return Double.isFinite(value) ? (float) Math.max(0.2, Math.min(4, value)) : 1f;
     }
 
     public static void setMemoryPolicy(double value) {

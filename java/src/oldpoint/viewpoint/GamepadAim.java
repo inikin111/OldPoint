@@ -1,6 +1,7 @@
 package oldpoint.viewpoint;
 
 import zombie.characters.CharacterInputMode;
+import zombie.characters.CharacterJoypadButtonBinding;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
@@ -8,8 +9,11 @@ import zombie.iso.Vector2;
 
 /** Resolve the mapped aiming stick in screen space against the active overhead projection. */
 final class GamepadAim {
-    static volatile float gain = 0.5f;
-    static volatile float lockGain = 0.5f;
+    private static final float NEAR_DISTANCE = 1.5f;
+    static volatile float gain = 1f;
+    static volatile float lockGain = 1f;
+    private final GamepadCursorMotion motion = new GamepadCursorMotion();
+    private IsoPlayer motionOwner;
     static volatile boolean assist, assistHead;
     static volatile boolean allowLock;
     private static final GamepadAim local = new GamepadAim();
@@ -22,8 +26,12 @@ final class GamepadAim {
     private float trackedX, trackedY, trimX, trimY, panX, panY;
 
     static synchronized void resetIfIdle(IsoPlayer player) {
+        if (local.owner != player || !CameraController.topDownActive() || !bound(player)
+                || player.isDead() || !distanceAimHeld(player)) {
+            local.motion.reset();
+        }
         if (!allowLock || local.owner != player || !CameraController.topDownActive() || !bound(player)
-                || (!player.isAiming() && !player.isPrecisionAimKeyDown()) || player.isDead()) {
+                || !distanceAimHeld(player) || player.isDead()) {
             local.manual = null;
             local.waitForRelease = false;
             local.r3Held = false;
@@ -34,7 +42,7 @@ final class GamepadAim {
     static synchronized IsoZombie targetFor(IsoPlayer player) {
         if (local.manual == null || player == null || player != local.owner || !allowLock
                 || !bound(player) || !CameraController.topDownActive()
-                || !(player.isAiming() || player.isPrecisionAimKeyDown()) || !local.eligible(player, local.manual)) {
+                || !distanceAimHeld(player) || !local.eligible(player, local.manual)) {
             return null;
         }
         return local.manual;
@@ -54,57 +62,114 @@ final class GamepadAim {
         return actor instanceof IsoPlayer p && p.isLocalPlayer() && p.getInputMode() == CharacterInputMode.GAMEPAD;
     }
 
-    static synchronized boolean cursor(IsoPlayer p, int width, int height, Vector2 out) {
-        return local.resolve(p, width, height, out);
+    static synchronized boolean distanceAimHeld(IsoPlayer player) {
+        int id = player.getJoypadBind();
+        if (id < 0) {
+            return false;
+        }
+        var precision = CharacterJoypadButtonBinding.PrecisionAim;
+        if (precision.getJoypadAxis2d() != null) {
+            // The game's Original preset uses the right stick itself for precision aim.
+            // PlayerCamera.update separately requires mapped RB to pan/look farther. Use
+            // that same input; stick movement alone must retain the nearby cursor ring.
+            return zombie.input.JoypadManager.instance.isRBPressed(id);
+        }
+        // Button/trigger aiming presets use their configured game action. VP's independent
+        // AIM binding and patched player flags do not represent this physical hold.
+        return precision.isDown(id);
     }
 
-    private boolean resolve(IsoPlayer p, int width, int height, Vector2 out) {
+    static synchronized boolean cursor(IsoPlayer p, int width, int height, Vector2 out, boolean visual) {
+        if (ControllerCameraControl.active()) {
+            return false;
+        }
+        return local.resolve(p, width, height, out, visual);
+    }
+
+    private boolean resolve(IsoPlayer p, int width, int height, Vector2 out, boolean visual) {
         // Read the stick vanilla aims with, so remapped controllers and vanilla's dead zone apply.
         int id = viewpoint.input.PadLook.bind(p);
         if (id < 0) {
             return false;
         }
         var joypads = zombie.input.JoypadManager.instance;
-        out.set(joypads.getAimingAxisX(id), joypads.getAimingAxisY(id));
-        float x = out.x, y = out.y;
+        var pad = joypads.getFromControllerID(id);
+        return resolveStick(p, width, height, out, visual, joypads.getAimingAxisX(id), joypads.getAimingAxisY(id),
+                pad != null && pad.isR3Pressed());
+    }
+
+    boolean resolveStick(IsoPlayer p, int width, int height, Vector2 out, boolean visual, float x, float y, boolean r3) {
+        return resolveStick(p, width, height, out, visual, x, y, r3, System.nanoTime());
+    }
+
+    boolean resolveStick(IsoPlayer p, int width, int height, Vector2 out, boolean visual,
+                         float x, float y, boolean r3, long time) {
+        out.set(x, y);
         float length = out.getLength();
         resetIfIdle(p);
         if (length < 0.90f) {
             waitForRelease = false;
         }
-        long time = System.nanoTime();
-        var pad = zombie.input.JoypadManager.instance.getFromControllerID(id);
-        boolean r3 = pad != null && pad.isR3Pressed();
-        if (allowLock && r3 && !r3Held && (p.isAiming() || p.isPrecisionAimKeyDown())) {
+        if (motionOwner != p) {
+            motion.reset();
+            motionOwner = p;
+        }
+        // Moving the stick can set the game's aiming flag even with the aim trigger released.
+        if (!distanceAimHeld(p)) {
+            motion.reset();
+            manual = null;
+            locked = null;
+            nextSearch = 0;
+            waitForRelease = false;
+            r3Held = r3;
+            if (!Float.isFinite(length)) {
+                return false;
+            }
+            if (length <= 0.15f) {
+                if (!visual || !Pointer.project(p.getX() + NEAR_DISTANCE * p.getForwardDirectionX(),
+                        p.getY() + NEAR_DISTANCE * p.getForwardDirectionY(), Pointer.groundHeight(p.getZ()), point, 0)) {
+                    return false;
+                }
+                out.set(point[0], point[1]);
+                return true;
+            }
+            return nearCursor(p.getX(), p.getY(), p.getZ(), x / length, y / length, point, out);
+        }
+        if (allowLock && r3 && !r3Held) {
             acquire(p, time, x, y, width, height);
         }
         r3Held = r3;
         if (manual != null && track(p, x, y, length, time, out)) {
+            motion.reset();
             return true;
         }
-        if (!Float.isFinite(length) || length <= 0.15f || !Pointer.project(p.getX(), p.getY(),
+        if (!Float.isFinite(length) || !Pointer.project(p.getX(), p.getY(),
                 Pointer.groundHeight(p.getZ()), point, 0)) {
+            motion.reset();
             locked = null;
             nextSearch = 0;
             return false;
         }
         float cx = point[0], cy = point[1];
 
-        x /= length;
-        y /= length;
-        // Travel to the viewport edge along this bearing, including when the camera is panned.
-        float margin = Math.min(32f, Math.min(width, height) * 0.05f);
-        float edgeX = x > 0 ? width - margin - cx : cx - margin;
-        float edgeY = y > 0 ? height - margin - cy : cy - margin;
-        float limitX = Math.abs(x) < 0.0001f ? Float.POSITIVE_INFINITY : edgeX / Math.abs(x);
-        float limitY = Math.abs(y) < 0.0001f ? Float.POSITIVE_INFINITY : edgeY / Math.abs(y);
-        float travel = Math.min(1, (length - 0.15f) / 0.85f);
-        float span = Math.max(1, Math.min(limitX, limitY)) * (float) Math.pow(travel, 1 / gain);
-        out.set(cx + x * span, cy + y * span);
+        // Integrate a virtual mouse in viewport space. Releasing the stick (including
+        // entering its dead zone) keeps the same cursor for both drawing and shot rays.
+        float startX = cx, startY = cy;
+        if (Pointer.project(p.getX() + NEAR_DISTANCE * p.getForwardDirectionX(),
+                p.getY() + NEAR_DISTANCE * p.getForwardDirectionY(), Pointer.groundHeight(p.getZ()), point, 0)) {
+            startX = point[0];
+            startY = point[1];
+        }
+        motion.advance(x, y, gain, time, startX, startY, width, height, out);
+        float span = (float) Math.hypot(out.x - cx, out.y - cy);
+        if (span > 0.001f) {
+            x = (out.x - cx) / span;
+            y = (out.y - cy) / span;
+        }
         if (waitForRelease) {
             return true;
         }
-        if (!assist || p.getCell() == null || !(p.isAiming() || p.isPrecisionAimKeyDown())) {
+        if (!assist || span <= 0.001f || p.getCell() == null) {
             locked = null;
             nextSearch = 0;
             return true;
@@ -126,6 +191,26 @@ final class GamepadAim {
         if (locked != null && Float.isFinite(score(p, locked, cx, cy, x, y, span))) {
             out.set(point[0], point[1]);
         }
+        return true;
+    }
+
+    static boolean nearCursor(float px, float py, float floor, float stickX, float stickY, float[] screen, Vector2 out) {
+        double height = Pointer.groundHeight(floor);
+        if (!Pointer.project(px, py, height, screen, 0)) {
+            return false;
+        }
+        // Sample the stick bearing on the same ground plane, then measure reach in world tiles.
+        if (!Pointer.ground(floor, screen[0] + 8 * stickX, screen[1] + 8 * stickY, out)) {
+            return false;
+        }
+        double dx = out.x - px;
+        double dy = out.y - py;
+        double length = Math.hypot(dx, dy);
+        if (length < 1e-6 || !Pointer.project(px + dx * NEAR_DISTANCE / length, py + dy * NEAR_DISTANCE / length,
+                height, screen, 0)) {
+            return false;
+        }
+        out.set(screen[0], screen[1]);
         return true;
     }
 
@@ -181,10 +266,6 @@ final class GamepadAim {
         double follow = -Math.expm1(-dt / 0.20);
         trackedX += (manual.getX() - trackedX) * follow;
         trackedY += (manual.getY() - trackedY) * follow;
-        if (length > 0.15f) {
-            trimX = (float) Math.max(-1.5, Math.min(1.5, trimX + 2.5 * dt * x * gain * lockGain));
-            trimY = (float) Math.max(-1.5, Math.min(1.5, trimY + 2.5 * dt * y * gain * lockGain));
-        }
         boolean down = manual.isProne() || manual.isOnFloor();
         if (down && !wasDown) {
             trimX = trimY = 0;
@@ -197,6 +278,12 @@ final class GamepadAim {
             return false;
         }
         float scale = Math.max(14, Math.abs(feet[1] - point[1]));
+        if (length > 0.15f) {
+            double speed = GamepadCursorMotion.PIXELS_PER_SECOND * lockGain * dt / scale;
+            double travel = Math.min(1, (length - 0.15f) / 0.85f);
+            trimX = (float) Math.max(-1.5, Math.min(1.5, trimX + speed * travel * x / length));
+            trimY = (float) Math.max(-1.5, Math.min(1.5, trimY + speed * travel * y / length));
+        }
         out.set(point[0] + trimX * scale, point[1] + trimY * scale);
         return true;
     }

@@ -35,6 +35,9 @@ public final class AimCamera {
     }
 
     static void pan(Frame frame, IsoPlayer player, float distance, float dx, float dy, float dz) {
+        if (ControllerCameraControl.active()) {
+            return;
+        }
         Core core = Core.getInstance();
         boolean drivingPan = player.getVehicle() != null
                 && (core.getOptionPanCameraWhileDriving() || core.getOptionPanCameraWhileAiming());

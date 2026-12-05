@@ -56,26 +56,27 @@ public final class MouseInteraction {
         frame.scene.targetMesh = null;
         frame.scene.targetSquare = -1;
         frame.scene.targetOwner = -1;
-        MouseTargets.frame(CameraController.keepAimCursor() && !Pointer.overUI());
+        MouseTargets.frame(!Bridge.controllerItemMenuActive() && CameraController.keepAimCursor() && !Pointer.overUI());
         return false; // Let the native snapshot build its rows and interaction state.
     }
 
     public static IsoPlayer player(IsoGameCharacter value) {
+        boolean controller = Bridge.controllerItemMenuActive();
         if (failed
-                || !CameraController.keepAimCursor()
-                || Pointer.overUI()
+                || (!controller && !CameraController.keepAimCursor())
+                || (controller ? zombie.ui.UIManager.isModalVisible() : Pointer.overUI())
                 || !(value instanceof IsoPlayer player)
                 || player != IsoPlayer.players[0]
                 || !player.isLocalPlayer()
                 || player.isDead()
-                || player.isAiming()
+                || (controller ? GamepadAim.distanceAimHeld(player) || !player.isJoypadButtonsActive() : player.isAiming())
                 || player.getVehicle() != null
                 || viewpoint.input.FreeCam.active) {
             return null;
         }
         try {
             initialize();
-            return Rc2LootSetting.enabled(enabledField, null) && Pointer.hasProjection() ? player : null;
+            return Rc2LootSetting.enabled(enabledField, null) && (controller || Pointer.hasProjection()) ? player : null;
         } catch (ReflectiveOperationException | RuntimeException e) {
             fail(e);
             return null;
@@ -89,7 +90,9 @@ public final class MouseInteraction {
         try {
             initialize();
             float[] ray = (float[]) rayField.get(null);
-            if (!Pointer.interactionRay(ray)) {
+            if (Bridge.controllerItemMenuActive()) {
+                ControllerItemMenu.ray(IsoPlayer.players[0], ray);
+            } else if (!Pointer.interactionRay(ray)) {
                 // A zero direction cannot select a candidate from a stale centered ray.
                 ray[3] = ray[4] = ray[5] = 0;
             }
@@ -99,7 +102,7 @@ public final class MouseInteraction {
     }
 
     public static void target(Object value) {
-        if (!CameraController.topDownActive()) {
+        if (!CameraController.topDownActive() || Bridge.controllerItemMenuActive()) {
             return;
         }
         try {
@@ -114,7 +117,7 @@ public final class MouseInteraction {
 
     public static IsoObject picked() {
         Pick p = pick;
-        return CameraController.keepAimCursor()
+        return !Bridge.controllerItemMenuActive() && CameraController.keepAimCursor()
                         && !Pointer.overUI()
                         && p != null
                         && System.nanoTime() - p.time < 150_000_000L

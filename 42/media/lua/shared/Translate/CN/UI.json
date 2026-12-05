@@ -1,4 +1,9 @@
 {
+    "UI_OldPoint_PadCrouch": "蹲下",
+    "UI_OldPoint_PadAutoWalk": "自动行走",
+    "UI_OldPoint_PadSit": "坐地上",
+    "UI_OldPoint_PadCameraZoom": "缩放",
+    "UI_OldPoint_PadCameraRotate": "旋转",
     "UI_OldPoint_TiltTilt": "移轴镜头效果",
     "UI_OldPoint_TiltFocus": "焦点位置（距屏幕顶部百分比）",
     "UI_OldPoint_TiltBand": "清晰区域高度（百分比）",
@@ -12,7 +17,7 @@
     "UI_OldPoint_PadGain": "瞄准灵敏度",
     "UI_OldPoint_PadHead": "辅助瞄准锁定头部",
     "UI_OldPoint_PadLock": "R3 锁定最近目标",
-    "UI_OldPoint_LockGain": "锁定时灵敏度（百分比）",
+    "UI_OldPoint_LockGain": "锁定时灵敏度",
     "UI_OldPoint_PadAssist": "辅助瞄准",
     "UI_OldPoint_RotationKey": "视角旋转快捷键",
     "UI_OldPoint_RotationKeyHelp": "按住并移动鼠标旋转俯视角，默认鼠标中键。点击可绑定其他鼠标按键或键盘单键，清除后禁用旋转。固定原版视角时不生效。",

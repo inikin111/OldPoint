@@ -288,6 +288,21 @@ final class CameraController {
         return !rotating && ImprovedAim.showing();
     }
 
+    static void controllerOrbit(double direction, double seconds) {
+        if (!topDownActive() || nativeFixedView || !Double.isFinite(direction)) {
+            return;
+        }
+        if (rotating && Float.isFinite(Look.yaw)) {
+            orbitYaw = Look.yaw;
+        }
+        rotating = false;
+        OrbitInput.reset();
+        ResetMotion.cancel();
+        orbitYaw = Look.wrap(orbitYaw + (float) (direction * seconds) * OrbitInput.keyTurnRate());
+        rememberedOrbitYaw = freeOrbitYaw = orbitYaw;
+        Look.yaw = orbitYaw;
+    }
+
     static float overheadPitch() {
         return nativeFixedView ? Layout.NATIVE_PITCH : freeOrbitPitch;
     }

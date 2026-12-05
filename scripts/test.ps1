@@ -40,7 +40,7 @@ function Invoke-JavaTest {
 # Compile only the suites being run, into one isolated test output directory.
 $tests = @()
 if ($selected -contains 'Hooks') {
-    $tests += 'HookInliningTest', 'ProjectionDepthTest', 'SquareObjectsTest', 'VisionHeadingTest'
+    $tests += 'HookInliningTest', 'ProjectionDepthTest', 'SquareObjectsTest', 'VisionHeadingTest', 'ControllerMenuLuaTest', 'GamepadMotionTest'
 }
 if ($selected -contains 'Occlusion') { $tests += 'OcclusionRulesTest', 'CutawayGeometryTest', 'CutawayProjectionTest' }
 if ($selected -contains 'Reference') { $tests += 'NativeWallContour', 'NativeWallContourTest', 'CutawayProjectionTest' }
@@ -72,7 +72,22 @@ if ($selected -contains 'Hooks') {
     Invoke-JavaTest 'HookInliningTest'
     Invoke-JavaTest 'ProjectionDepthTest'
     Invoke-JavaTest 'SquareObjectsTest'
+    Invoke-JavaTest 'GamepadMotionTest'
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java\tests\controller_item_menu_setup.lua'),
+        (Join-Path $repo '42\media\lua\client\OldPoint_ControllerItemMenu.lua'),
+        (Join-Path $repo 'java\tests\controller_item_menu_test.lua')
+    )
     $visionManifest = Join-Path $testOut 'vision-test.mf'
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java\tests\controller_camera_setup.lua'),
+        (Join-Path (Split-Path -Parent $Game) 'media\lua\client\ISUI\ISJoystickButtonRadialMenu.lua'),
+        (Join-Path $repo 'java\tests\controller_camera_native_fixture.lua'),
+        (Join-Path $repo '42\media\lua\client\OldPoint_ControllerCameraPanel.lua'),
+        (Join-Path $repo 'java\tests\controller_camera_test.lua')
+    )
     $visionAgent = Join-Path $testOut 'vision-test-agent.jar'
     Set-Content -LiteralPath $visionManifest -Encoding ascii -Value 'Premain-Class: oldpoint.viewpoint.VisionHeadingTest'
     & (Join-Path $Jdk 'bin\jar.exe') --create --file $visionAgent --manifest $visionManifest -C $testOut oldpoint/viewpoint

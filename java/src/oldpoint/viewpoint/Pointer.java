@@ -85,13 +85,17 @@ public final class Pointer {
 
     /** Intersect the cursor with the player's floor, including the terrain camera offset. */
     static boolean ground(float floor, Vector2 out) {
+        return ground(floor, Mouse.getXA(), Mouse.getYA(), out);
+    }
+
+    static boolean ground(float floor, double screenX, double screenY, Vector2 out) {
         Projection p = projection;
         if (p == null) {
             return false;
         }
         Ray ray = rays.get();
-        double nx = 2.0 * Mouse.getXA() / Math.max(1, p.width) - 1;
-        double ny = 1 - 2.0 * Mouse.getYA() / Math.max(1, p.height);
+        double nx = 2.0 * screenX / Math.max(1, p.width) - 1;
+        double ny = 1 - 2.0 * screenY / Math.max(1, p.height);
         Vector4d near = p.inverse.transform(ray.near.set(nx, ny, -1, 1));
         Vector4d far = p.inverse.transform(ray.far.set(nx, ny, 0, 1));
         near.div(near.w);
@@ -203,7 +207,7 @@ public final class Pointer {
         double mouseX = Mouse.getXA(), mouseY = Mouse.getYA();
         boolean pad = GamepadAim.bound(player);
         if (pad) {
-            if (!GamepadAim.cursor((zombie.characters.IsoPlayer) player, p.width, p.height, ray.cursor)) {
+            if (!GamepadAim.cursor((zombie.characters.IsoPlayer) player, p.width, p.height, ray.cursor, false)) {
                 result.set(0, 0);
                 return true;
             }
@@ -354,7 +358,7 @@ public final class Pointer {
         Ray ray = rays.get();
         var player = zombie.characters.IsoPlayer.getInstance();
         boolean pad = GamepadAim.bound(player);
-        if (pad && !GamepadAim.cursor(player, p.width, p.height, ray.cursor)) {
+        if (pad && !GamepadAim.cursor(player, p.width, p.height, ray.cursor, false)) {
             return false;
         }
         double nx = 2.0 * (pad ? ray.cursor.x : Mouse.getXA()) / Math.max(1, p.width) - 1;
@@ -401,7 +405,7 @@ public final class Pointer {
 
     static boolean gamepadCursor(Vector2 point) {
         Projection p = projection;
-        return p != null && GamepadAim.cursor(zombie.characters.IsoPlayer.getInstance(), p.width, p.height, point);
+        return p != null && GamepadAim.cursor(zombie.characters.IsoPlayer.getInstance(), p.width, p.height, point, true);
     }
 
     public static int nativeReticleCoordinate(int index, int original, boolean horizontal) {
@@ -413,12 +417,13 @@ public final class Pointer {
         if (!gamepadCursor(cursor)) {
             return original;
         }
-        return horizontal ? Math.round(cursor.x) - zombie.iso.IsoCamera.getScreenLeft(index)
-                : Math.round(cursor.y) - zombie.iso.IsoCamera.getScreenTop(index);
+        float coordinate = horizontal ? cursor.x : cursor.y;
+        int viewportStart = horizontal ? zombie.iso.IsoCamera.getScreenLeft(index) : zombie.iso.IsoCamera.getScreenTop(index);
+        return Math.round(coordinate - CursorScale.nativeRingOffset(index, horizontal)) - viewportStart;
     }
 
     public static boolean showNativeAim() {
-        return CameraController.keepAimCursor() && !ImprovedAim.showing()
+        return CameraController.keepAimCursor() && !ControllerCameraControl.active() && !ImprovedAim.showing()
                 && (GamepadAim.bound(zombie.characters.IsoPlayer.getInstance())
                         ? !UIManager.isModalVisible() : !overUI());
     }
