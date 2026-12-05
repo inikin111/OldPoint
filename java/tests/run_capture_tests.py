@@ -166,6 +166,8 @@ final class GamepadAim {
     static float cameraAxis(boolean horizontal, float value) { return value; }
 }
 final class ZombieVisibility { static void setPan(float x, float y) {} }
+// The fixtures have no controller driving the camera.
+final class ControllerCameraControl { static boolean active() { return false; } }
 final class Rc2OrbitInterpolation {
     static boolean capture(boolean active, Frame frame) { return active; }
 }
