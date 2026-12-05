@@ -4,7 +4,7 @@ import zombie.iso.Vector2;
 
 /** Virtual mouse: stick deflection controls velocity, never an absolute aim radius. */
 final class GamepadCursorMotion {
-    static final float PIXELS_PER_SECOND = 600f;
+    static final float PIXELS_PER_SECOND = 300f;
     private float x, y;
     private long sampled;
     private boolean active;
@@ -12,6 +12,11 @@ final class GamepadCursorMotion {
     void reset() {
         active = false;
         x = y = 0;
+    }
+
+    void constrainTo(Vector2 cursor) {
+        x = cursor.x;
+        y = cursor.y;
     }
 
     void advance(float stickX, float stickY, float gain, long now, float startX, float startY,

@@ -30,19 +30,19 @@ public final class GamepadMotionTest {
                     move(motion, 1, 0, gain, now, out);
                     near(out.x, previous, "duplicate sample");
                 }
-                near(out.x, 100 + 600 * gain, "one second movement");
+                near(out.x, 100 + 300 * gain, "one second movement");
                 move(motion, 0, 0, gain, start + 1_010_000_000L, out);
-                near(out.x, 100 + 600 * gain, "release must retain position");
+                near(out.x, 100 + 300 * gain, "release must retain position");
                 move(motion, -1, 0, gain, start + 1_020_000_000L, out);
-                near(out.x, 100 + 594 * gain, "reverse stick moves back from current position");
+                near(out.x, 100 + 297 * gain, "reverse stick moves back from current position");
                 for (int tick = 3; tick <= 120; tick++) {
                     move(motion, .05f, -.05f, gain, start + 1_000_000_000L + tick * 10_000_000L, out);
                 }
-                near(out.x, 100 + 594 * gain, "dead zone must hold indefinitely");
+                near(out.x, 100 + 297 * gain, "dead zone must hold indefinitely");
                 near(out.y, 100, "axis drift");
                 // Camera/player movement changes the proposed starting point, not an active cursor.
                 motion.advance(0, 0, gain, start + 9_000_000_000L, 800, 900, 10000, 10000, out);
-                near(out.x, 100 + 594 * gain, "pause or camera motion must not recenter");
+                near(out.x, 100 + 297 * gain, "pause or camera motion must not recenter");
                 near(out.y, 100, "camera motion must not drag the cursor");
             }
         }
@@ -50,11 +50,11 @@ public final class GamepadMotionTest {
         var out = new Vector2();
         move(motion, 1, 1, 1, 1_000_000_000L, out);
         move(motion, 1, 1, 1, 1_100_000_000L, out);
-        near((float) Math.hypot(out.x - 100, out.y - 100), 60, "diagonal speed");
+        near((float) Math.hypot(out.x - 100, out.y - 100), 30, "diagonal speed");
         // Partial stick controls speed, not the cursor's distance from the player.
         float previous = out.x;
         move(motion, .575f, 0, 1, 1_200_000_000L, out);
-        near(out.x, previous + 30, "half-speed stick must move outward without snapping inward");
+        near(out.x, previous + 15, "half-speed stick must move outward without snapping inward");
         motion.reset();
         move(motion, 1, 1, 1, 2_000_000_000L, out);
         near(out.x, 100, "new aiming session starts at supplied position");
@@ -64,7 +64,7 @@ public final class GamepadMotionTest {
         near(GamepadAim.lockGain, 4, "independent lock multiplier");
         Bridge.configureGamepadAim(1, false);
         Bridge.setLockSensitivity(1);
-        System.out.println("PASS: free cursor, no rebound, 600px/s base, frame-rate independence and duplicate reads");
+        System.out.println("PASS: free cursor, no rebound, 300px/s base, frame-rate independence and duplicate reads");
     }
 
     private static void move(GamepadCursorMotion motion, float x, float y, float gain, long time, Vector2 out) {

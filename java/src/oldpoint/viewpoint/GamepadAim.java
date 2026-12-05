@@ -10,6 +10,9 @@ import zombie.iso.Vector2;
 /** Resolve the mapped aiming stick in screen space against the active overhead projection. */
 final class GamepadAim {
     private static final float NEAR_DISTANCE = 1.5f;
+    // Approximate the native 1500-unit pan in the middle of its horizontal/vertical tile ranges.
+    private static final float FAR_DISTANCE = 24f;
+    private final Vector2 groundPoint = new Vector2();
     static volatile float gain = 1f;
     static volatile float lockGain = 1f;
     private final GamepadCursorMotion motion = new GamepadCursorMotion();
@@ -68,15 +71,12 @@ final class GamepadAim {
             return false;
         }
         var precision = CharacterJoypadButtonBinding.PrecisionAim;
-        if (precision.getJoypadAxis2d() != null) {
-            // The game's Original preset uses the right stick itself for precision aim.
-            // PlayerCamera.update separately requires mapped RB to pan/look farther. Use
-            // that same input; stick movement alone must retain the nearby cursor ring.
-            return zombie.input.JoypadManager.instance.isRBPressed(id);
+        // PlayerCamera uses the mapped look modifier independently of the precision-aim preset.
+        if (zombie.input.JoypadManager.instance.isRBPressed(id)) {
+            return true;
         }
-        // Button/trigger aiming presets use their configured game action. VP's independent
-        // AIM binding and patched player flags do not represent this physical hold.
-        return precision.isDown(id);
+        // A directional stick alone only selects a point on the nearby ring.
+        return precision.getJoypadAxis2d() == null && precision.isDown(id);
     }
 
     static synchronized boolean cursor(IsoPlayer p, int width, int height, Vector2 out, boolean visual) {
@@ -141,7 +141,7 @@ final class GamepadAim {
         r3Held = r3;
         if (manual != null && track(p, x, y, length, time, out)) {
             motion.reset();
-            return true;
+            return limitReach(p, out);
         }
         if (!Float.isFinite(length) || !Pointer.project(p.getX(), p.getY(),
                 Pointer.groundHeight(p.getZ()), point, 0)) {
@@ -161,6 +161,11 @@ final class GamepadAim {
             startY = point[1];
         }
         motion.advance(x, y, gain, time, startX, startY, width, height, out);
+        if (!limitReach(p, out)) {
+            motion.reset();
+            return false;
+        }
+        motion.constrainTo(out);
         float span = (float) Math.hypot(out.x - cx, out.y - cy);
         if (span > 0.001f) {
             x = (out.x - cx) / span;
@@ -190,7 +195,26 @@ final class GamepadAim {
         }
         if (locked != null && Float.isFinite(score(p, locked, cx, cy, x, y, span))) {
             out.set(point[0], point[1]);
+            return limitReach(p, out);
         }
+        return true;
+    }
+
+    private boolean limitReach(IsoPlayer p, Vector2 cursor) {
+        if (!Pointer.ground(p.getZ(), cursor.x, cursor.y, groundPoint)) {
+            // Above the horizon, sample the same screen line close to the player's feet
+            // to recover its bearing on the ground plane.
+            if (!Pointer.project(p.getX(), p.getY(), Pointer.groundHeight(p.getZ()), point, 0)
+                    || !Pointer.ground(p.getZ(), point[0] + (cursor.x - point[0]) * 0.01,
+                            point[1] + (cursor.y - point[1]) * 0.01, groundPoint)) return false;
+        } else if (Math.hypot(groundPoint.x - p.getX(), groundPoint.y - p.getY()) <= FAR_DISTANCE) {
+            return true;
+        }
+        double dx = groundPoint.x - p.getX(), dy = groundPoint.y - p.getY();
+        double length = Math.hypot(dx, dy);
+        if (length == 0 || !Pointer.project(p.getX() + dx * FAR_DISTANCE / length,
+                p.getY() + dy * FAR_DISTANCE / length, Pointer.groundHeight(p.getZ()), point, 0)) return false;
+        cursor.set(point[0], point[1]);
         return true;
     }
 
@@ -215,7 +239,8 @@ final class GamepadAim {
     }
 
     private boolean eligible(IsoPlayer p, IsoZombie z) {
-        return !z.isDead() && z.getCurrentSquare() != null && z.getCell() == p.getCell()
+        return !z.isDead() && p.DistToSquared(z) <= FAR_DISTANCE * FAR_DISTANCE
+                && z.getCurrentSquare() != null && z.getCell() == p.getCell()
                 && Math.floor(z.getZ()) == Math.floor(p.getZ()) && z.getCurrentSquare().isCanSee(p.getIndex());
     }
 

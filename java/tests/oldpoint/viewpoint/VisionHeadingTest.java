@@ -112,7 +112,7 @@ public final class VisionHeadingTest {
         if (controller != 0) {
             throw new AssertionError("Wrong native controller sampled");
         }
-        return axis == heldAxis ? 1 : 0;
+        return axis == heldAxis ? 1 : -1;
     }
 
     public static boolean isDown(zombie.input.JoypadButton button, int controller) {
@@ -321,7 +321,7 @@ public final class VisionHeadingTest {
     private static void verifyGamepadReach(TestPlayer player) throws Exception {
         Frame frame = new Frame();
         frame.scene.projection.setPerspective(Layout.FOV, 16f / 9f, 0.05f, 400f);
-        Pointer.snapshot(frame, 0, 20, 20, 0, 0, 0, 1920, 1080, 0);
+        Pointer.snapshot(frame, 0, 100, 100, 0, 0, 0, 1920, 1080, 0);
         GamepadAim aim = new GamepadAim();
         var cursor = new zombie.iso.Vector2();
         // Exercise the real game's binding implementations, replacing only device reads.
@@ -339,9 +339,9 @@ public final class VisionHeadingTest {
         player.precision = true;
         long time = 1_000_000_000L;
         try {
-            for (int mapping = 0; mapping < 3; mapping++) {
-                if (mapping == 0) {
-                    precision.setBinding(zombie.input.JoypadAxis1d.RightTrigger, 0.5f);
+            for (int mapping = 0; mapping < 4; mapping++) {
+                if (mapping == 0 || mapping == 3) {
+                    precision.setDefault();
                 } else if (mapping == 1) {
                     precision.setBinding(zombie.input.JoypadButton.LeftBump);
                 } else {
@@ -353,7 +353,7 @@ public final class VisionHeadingTest {
                     physicalButtons[aimButton] = !held;
                     heldAxis = held && mapping == 0 ? zombie.input.JoypadAxis1d.RightTrigger : null;
                     heldButton = held && mapping == 1 ? zombie.input.JoypadButton.LeftBump : null;
-                    nativeLookHeld = held;
+                    nativeLookHeld = held && (mapping == 2 || mapping == 3);
                     if (mapping == 2 && !precision.isDown(0)) {
                         throw new AssertionError("Original preset precision aim must remain down with the stick pushed");
                     }
@@ -371,8 +371,13 @@ public final class VisionHeadingTest {
                         }
                         if (held) {
                             double edge = Math.min(Math.min(cursor.x, 1920 - cursor.x), Math.min(cursor.y, 1080 - cursor.y));
-                            if (Math.abs(edge - 32) > 0.01) {
-                                throw new AssertionError("Precision aim cannot reach screen edge: " + edge);
+                            var ground = new zombie.iso.Vector2();
+                            if (!Pointer.ground(player.getZ(), cursor.x, cursor.y, ground)) {
+                                throw new AssertionError("Precision aim did not resolve to ground");
+                            }
+                            double reach = Math.hypot(ground.x - player.getX(), ground.y - player.getY());
+                            if (reach > 24.003 || (Math.abs(edge - 32) > 0.02 && reach < 23.99)) {
+                                throw new AssertionError("Unexpected range after sustained stick input: " + reach);
                             }
                         } else if (!Pointer.ground(player.getZ(), cursor.x, cursor.y, cursor)
                                 || Math.abs(Math.hypot(cursor.x - player.getX(), cursor.y - player.getY()) - 1.5) > 0.002) {
@@ -416,16 +421,16 @@ public final class VisionHeadingTest {
         player.vehicle = null;
         try {
             aim.setBinding(zombie.input.JoypadAxis2d.RightStick, .1f);
-            for (int mapping = 0; mapping < 3; mapping++) {
+            for (int mapping = 0; mapping < 4; mapping++) {
                 if (mapping == 0) {
                     precision.setBinding(zombie.input.JoypadAxis2d.RightStick, .01f, 2f);
                 } else if (mapping == 1) {
                     precision.setBinding(zombie.input.JoypadButton.LeftBump);
                 } else {
-                    precision.setBinding(zombie.input.JoypadAxis1d.RightTrigger, .5f);
+                    precision.setDefault();
                 }
                 stickLength = 0;
-                nativeLookHeld = true;
+                nativeLookHeld = mapping == 0 || mapping == 3;
                 heldButton = mapping == 1 ? zombie.input.JoypadButton.LeftBump : null;
                 heldAxis = mapping == 2 ? zombie.input.JoypadAxis1d.RightTrigger : null;
                 for (int frame = 0; frame < 300; frame++) {

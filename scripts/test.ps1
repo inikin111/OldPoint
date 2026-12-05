@@ -83,6 +83,13 @@ if ($selected -contains 'Hooks') {
     Invoke-JavaTest 'ControllerMenuLuaTest' @(
         (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
         (Join-Path $repo 'java\tests\controller_camera_setup.lua'),
+        (Join-Path $repo 'java\tests\controller_reload_setup.lua'),
+        (Join-Path $repo '42\media\lua\client\OldPoint_ButtonPrompts.lua'),
+        (Join-Path $repo 'java\tests\controller_reload_test.lua')
+    )
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java\tests\controller_camera_setup.lua'),
         (Join-Path (Split-Path -Parent $Game) 'media\lua\client\ISUI\ISJoystickButtonRadialMenu.lua'),
         (Join-Path $repo 'java\tests\controller_camera_native_fixture.lua'),
         (Join-Path $repo '42\media\lua\client\OldPoint_ControllerCameraPanel.lua'),

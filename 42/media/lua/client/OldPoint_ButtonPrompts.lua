@@ -21,6 +21,68 @@ local function overheadActive()
     return OldPointBridge and OldPointBridge.topDownActive()
 end
 
+-- Both the prompt panel and command-based hints reference these same texture getters.
+local function stylePadKey(getter, label)
+    local original = getter.getTexture
+    local texture
+    function getter:getTexture()
+        if overheadActive() and JoypadState.players[1] and JoypadState.players[1].isActive then
+            texture = texture or getTexture("media/ui/OldPointPad/" .. label .. ".png")
+            if texture then return texture end
+        end
+        return original(self)
+    end
+    function getter:getWidthOrig() return self:getTexture():getWidthOrig() end
+    function getter:getHeightOrig() return self:getTexture():getHeightOrig() end
+end
+
+require "ISUI/Gamepad/JoyPadSetup"
+stylePadKey(Joypad.Texture.LBumper, "L")
+stylePadKey(Joypad.Texture.RBumper, "R")
+stylePadKey(Joypad.Texture.LTrigger, "ZL")
+stylePadKey(Joypad.Texture.RTrigger, "ZR")
+
+-- Vanilla clears its reload press timestamp as soon as the character starts aiming.
+-- RB also controls overhead distance aim, so track this shared gesture until release.
+local nativeRBPress = ISButtonPrompt.onRBPress
+local nativeRelease = ISButtonPrompt.onJoypadButtonReleased
+
+local function reloadPlayer(prompt)
+    if prompt.player ~= 0 or not overheadActive() or JoypadState.disableReload
+            or CharacterJoypadButtonBinding.ReloadWeapon:getJoypadButton() ~= JoypadButton.RightBump
+            or isGamePaused() or getFocusForPlayer(0) or getCell():getDrag(0)
+            or OldPointBridge.controllerCameraPanelActive() then return end
+    local pad = JoypadState.players[1]
+    local p = getSpecificPlayer(0)
+    if not pad or not pad.isActive or not p or p:isDead() or p:getVehicle()
+            or not p:isJoypadButtonsActive() or not ISFirearmRadialMenu.checkWeapon(p) then return end
+    local queue = ISTimedActionQueue.queues[p]
+    if queue and #queue.queue > 0 then return end
+    return p
+end
+
+function ISButtonPrompt:onRBPress()
+    self.oldPointReloadStart, self.oldPointReloadWeapon = nil, nil
+    local p = reloadPlayer(self)
+    if not p then return nativeRBPress(self) end
+    self.oldPointReloadStart = getTimestampMs()
+    self.oldPointReloadWeapon = p:getPrimaryHandItem()
+end
+
+function ISButtonPrompt:onJoypadButtonReleased(button, pad)
+    if button ~= Joypad.RBumper or not self.oldPointReloadStart then
+        return nativeRelease(self, button, pad)
+    end
+    local elapsed = getTimestampMs() - self.oldPointReloadStart
+    local weapon = self.oldPointReloadWeapon
+    self.oldPointReloadStart, self.oldPointReloadWeapon = nil, nil
+    if elapsed < 0 or elapsed >= 500 then return end
+    local p = reloadPlayer(self)
+    if p and pad == JoypadState.players[1] and p:getPrimaryHandItem() == weapon then
+        ISReloadWeaponAction.BeginAutomaticReload(p, weapon)
+    end
+end
+
 function ISButtonPrompt:getTopOf()
     -- The vanilla minimap uses this boundary to stay above the prompts.
     if self.oldPointPromptTop and overheadActive() then return self.oldPointPromptTop end
