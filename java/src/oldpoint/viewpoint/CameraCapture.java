@@ -42,6 +42,7 @@ final class CameraCapture {
 
             return Rc2OrbitInterpolation.capture(false, frame);
         }
+        AimCamera.sampleUi();
         IsoGameCharacter player = (IsoGameCharacter) character;
         float orbitYaw = CameraController.captureYaw();
         frame.viewYaw = orbitYaw;
