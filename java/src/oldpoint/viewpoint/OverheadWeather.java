@@ -55,6 +55,112 @@ public final class OverheadWeather {
         if (source == null) {
             return null;
         }
+        String known = knownPacks(path, source);
+        // Viewpoint's own shaders and its Default, Somber and Vivid packs have audited patches. Anything they left
+        // untouched may be another pack's edited copy of the same fog code.
+        return known.equals(source) ? anyPack(path, source) : known;
+    }
+
+    /** Function name and parameters of a Viewpoint distance-fog function: (vec3 pos, ..., float d, float fogDepth...). */
+    private static final java.util.regex.Pattern FOG_FUNCTION = java.util.regex.Pattern.compile(
+            "\\b(?:float|vec3|void|vec4)\\s+\\w+\\s*\\(([^()]*\\bvec3\\s+pos\\b[^()]*\\bfloat\\s+d\\b[^()]*"
+                    + "\\bfloat\\s+fogDepth\\b[^()]*)\\)\\s*\\{");
+    private static final java.util.regex.Pattern EYE = java.util.regex.Pattern.compile("\\buEye\\b");
+    private static final String FOG_EYE =
+            """
+        #ifndef OLDPOINT_FOG_EYE
+        #define OLDPOINT_FOG_EYE
+        // OldPoint overhead view: fog starts where the view ray crosses the plane through the player.
+        vec3 oldPointFogEyeAt(vec3 pos) {
+          if (uOPWeatherActive < 0.5) return uEye;
+          vec3 ray = pos - uEye;
+          float len = length(ray);
+          vec3 dir = ray / max(len, 1.0e-4);
+          return uEye + dir * min(oldPointAirStart(uEye, dir), len);
+        }
+        #endif
+        """;
+    private static final String HAZE_DEPTH =
+            """
+        #ifndef OLDPOINT_HAZE_DEPTH
+        #define OLDPOINT_HAZE_DEPTH
+        // OldPoint overhead view: haze measured by camera depth counts only the depth beyond the player.
+        float oldPointHazeDepth(float depth) {
+          float z = linearDepth(depth);
+          if (uOPWeatherActive < 0.5) return z;
+          vec3 forward = normalize(scenePos(vec2(0.5), 1.0) - scenePos(vec2(0.5), 0.0));
+          return max(z - max(dot(uOPWeatherPlayer - uEye, forward), 0.0), 0.0);
+        }
+        #endif
+        """;
+
+    /**
+     * Pack-agnostic fog for shader packs without an audited patch, such as edited copies of the built-in packs.
+     * Every function with Viewpoint's distance-fog parameters (vec3 pos, float d, float fogDepth) measures from where
+     * the view ray crosses the player plane, and haze written as camera depth over a scale ("linearDepth(depth) /")
+     * counts only the depth beyond the player. Outside overhead view both return what the pack computed.
+     */
+    private static String anyPack(String path, String source) {
+        if (source.contains(ACTIVE)) {
+            return source;
+        }
+        String result = source;
+        var matcher = FOG_FUNCTION.matcher(result);
+        StringBuilder out = new StringBuilder();
+        int copied = 0;
+        boolean fog = false;
+        while (matcher.find(copied)) {
+            int open = matcher.end() - 1;
+            int close = closingBrace(result, open);
+            if (close < 0) {
+                break;
+            }
+            String body = result.substring(open + 1, close);
+            out.append(result, copied, matcher.start());
+            if (!fog) {
+                out.append(DATA).append(FOG_EYE);
+                fog = true;
+            }
+            out.append(result, matcher.start(), open + 1)
+                    .append("""
+
+                      vec3 oldPointFogEye = oldPointFogEyeAt(pos);
+                      if (uOPWeatherActive > 0.5) {
+                        fogDepth = distance(pos, uOPWeatherPlayer);
+                        d = distance(pos, oldPointFogEye);
+                      }""")
+                    .append(EYE.matcher(body).replaceAll("oldPointFogEye"))
+                    .append('}');
+            copied = close + 1;
+        }
+        if (fog) {
+            out.append(result.substring(copied));
+            result = out.toString();
+            System.out.println("[OldPoint] overhead weather: player-centered fog attached to " + path);
+        }
+        String include = "#include \"lib/camera.glsl\"";
+        if (result.contains("linearDepth(depth) /") && result.contains(include)) {
+            result = result.replace(include, include + "\n" + DATA + HAZE_DEPTH)
+                    .replace("linearDepth(depth) /", "oldPointHazeDepth(depth) /");
+            System.out.println("[OldPoint] overhead weather: player-centered haze attached to " + path);
+        }
+        return result;
+    }
+
+    private static int closingBrace(String source, int open) {
+        int depth = 0;
+        for (int i = open; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String knownPacks(String path, String source) {
         if (path.equals("lib/fog_amount.glsl") && !source.contains(ACTIVE)) {
             return DATA + source;
         }

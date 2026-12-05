@@ -153,10 +153,20 @@ public final class OverheadGrass {
                 .replace(WIDTH_SCALE, "(nearestGrass ? 1.0 : " + WIDTH_SCALE + ")");
     }
 
-    public static void beginDraw(FrameContext frame) {
-        if (frame != null && frame.scene != null && CameraDrawing.drawTopDown()) {
-            current.set(new Draw(frame));
+    /**
+     * Returns true to skip the grass pass. Grass grows on the ground floor; from a basement the overhead view cuts
+     * that floor away, but Viewpoint's grass map still holds it, so blades floated over the basement.
+     */
+    public static boolean beginDraw(FrameContext frame) {
+        if (frame == null || frame.scene == null || !CameraDrawing.drawTopDown()) {
+            return false;
         }
+        var player = zombie.characters.IsoPlayer.getInstance();
+        if (player != null && Math.floor(player.getZ()) < 0) {
+            return true;
+        }
+        current.set(new Draw(frame));
+        return false;
     }
 
     public static void endDraw() {
@@ -304,9 +314,9 @@ public final class OverheadGrass {
 
     @Patch(className = "viewpoint.render.GrassPass", methodName = "draw", strictMatch = false)
     public static final class FramePatch {
-        @Patch.OnEnter
-        public static void enter(@Patch.Argument(0) FrameContext frame) {
-            OverheadGrass.beginDraw(frame);
+        @Patch.OnEnter(skipOn = true)
+        public static boolean enter(@Patch.Argument(0) FrameContext frame) {
+            return OverheadGrass.beginDraw(frame);
         }
 
         @Patch.OnExit(onThrowable = Throwable.class)

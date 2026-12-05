@@ -125,6 +125,11 @@ local treeClearingRadius = options:addSlider(
     textOrFallback("UI_OldPoint_TreeClearingHelp", "Show folded trees and 3D trees as outlines within the same circle, centred one radius toward the camera. Radius 0 disables the effect.")
 )
 
+local stairView = options:addTickBox(
+    "stairView", textOrFallback("UI_OldPoint_StairView", "See the upper floor while climbing stairs"), true,
+    textOrFallback("UI_OldPoint_StairViewHelp", "On the upper half of a staircase, show the floor at its top with its lighting and the zombies near the landing, as Peek a View does.")
+)
+
 local itemMenu = options:addTickBox("viewpointItemMenu", getText("UI_OldPoint_ItemMenu"), false,
     getText("UI_OldPoint_ItemMenuHelp"))
 
@@ -157,7 +162,7 @@ local mirrorOptions = {
     enteringDriver, leavingDriver, aimingCamera, releasedCamera, playerOutline,
     aimingSystem, visionRange, visionIndicator, visionShade, visionShadeStrength, minimumDistance, maximumDistance,
     steppedZoom, zoomStepSize, padGain, padAssist, padHead, padLock, lockGain,
-    memoryPolicy, treeClearing, treeClearingRadius
+    memoryPolicy, treeClearing, treeClearingRadius, stairView
 }
 local mirrorReady = false
 local minimumMigrationDone = false
@@ -169,7 +174,8 @@ local cameraOptions = {
 }
 local visionOptions = {
     playerOcclusionOutline=true, visionRangeEnabled=true,
-    visionRangeIndicator=true, visionOutsideStyle=true, visionOutsideStrength=true, treeClearing=true, treeClearingRadiusExpanded=true
+    visionRangeIndicator=true, visionOutsideStyle=true, visionOutsideStrength=true, treeClearing=true, treeClearingRadiusExpanded=true,
+    stairView=true
 }
 local aimingOptions = { aimingSystem=true }
 local experimentalOptions = { tiltEnabled=true, tiltFocus=true, tiltBand=true, tiltCurve=true, tiltFollow=true, viewpointItemMenu=true, showDebugMenu=true,
@@ -352,6 +358,9 @@ local function applyOptions()
         treeClearingRadius:setValue(radius)
         OldPointBridge.setTreeClearing(treeClearing:getValue() == true and radius > 0, radius)
     end
+    if OldPointBridge and OldPointBridge.setStairView then
+        OldPointBridge.setStairView(stairView:getValue() == true)
+    end
     pushMirror()
     if migratedMinimum then PZAPI.ModOptions:save() end
 end
@@ -379,6 +388,7 @@ Events.OnTick.Add(function()
 end)
 
 Events.OnPostUIDraw.Add(function()
+    if OldPointBridge and OldPointBridge.drawVehicleArea then OldPointBridge.drawVehicleArea() end
     if OldPointBridge and OldPointBridge.drawImprovedAim then OldPointBridge.drawImprovedAim() end
 end)
 Events.OnHitZombie.Add(function(zombie, attacker, bodyPart, weapon)

@@ -137,6 +137,10 @@ public final class Bridge {
         TreeClearing.configure(enabled, radius);
     }
 
+    public static void setStairView(boolean enabled) {
+        StairView.configure(enabled);
+    }
+
     public static void setAutomaticCameraModes(double enter, double leave, double driver, double leaveDriver) {
         CameraController.setAutomaticCameraModes(enter, leave, driver, leaveDriver);
     }
@@ -271,6 +275,10 @@ public final class Bridge {
 
     public static void drawImprovedAim() {
         ImprovedAim.draw();
+    }
+
+    public static void drawVehicleArea() {
+        VehicleArea.draw();
     }
 
     public static void setSearchOverlay(boolean on, double radius, double darkness, double desaturation,

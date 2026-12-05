@@ -188,7 +188,7 @@ final class FurnitureOcclusion {
     private FurnitureOcclusion() {}
 
     static Context context(IsoGameCharacter player, Layout.Sight eye) {
-        var square = player.getCurrentSquare();
+        var square = StairView.square(player);
         var own = square == null ? null : square.getRoom();
         ArrayList<Layout.Rect> rects = new ArrayList<>();
         RoomDef def = own == null ? null : own.getRoomDef();
@@ -210,7 +210,7 @@ final class FurnitureOcclusion {
                 player,
                 own,
                 square == null ? null : square.getBuilding(),
-                (int) Math.floor(player.getZ()),
+                StairView.floor(player),
                 eye,
                 occupied,
                 List.copyOf(far),

@@ -16,6 +16,8 @@ public class IsoGridSquare {
 public class IsoObject {
  public IsoGridSquare square=new IsoGridSquare();
  public IsoGridSquare getSquare(){return square;}
+ public int containers;
+ public int getContainerCount(){return containers;}
 }''',
     'viewpoint/core/Frame.java': '''package viewpoint.core;
 public class Frame {public final viewpoint.render.SceneData scene=new viewpoint.render.SceneData();}''',

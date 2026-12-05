@@ -61,9 +61,12 @@ if ($selected -contains 'Occlusion') {
     foreach ($runner in @('run_cutaway_tests.py', 'run_object_fade_tests.py')) {
         Invoke-PythonTest "java\tests\$runner" @('--jdk', $Jdk)
     }
-    Invoke-PythonTest 'java\tests\run_opening_tests.py' @(
-        '--jdk', $Jdk, '--tiles', (Join-Path (Split-Path -Parent $Game) 'media\newtiledefinitions.tiles')
-    )
+    $media = Join-Path (Split-Path -Parent $Game) 'media'
+    $tiles = Join-Path $media 'tile_definitions\newtiledefinitions.tiles'
+    if (-not (Test-Path -LiteralPath $tiles)) {
+        $tiles = Join-Path $media 'newtiledefinitions.tiles'
+    }
+    Invoke-PythonTest 'java\tests\run_opening_tests.py' @('--jdk', $Jdk, '--tiles', $tiles)
     foreach ($test in @('OcclusionRulesTest', 'CutawayGeometryTest', 'CutawayProjectionTest')) {
         Invoke-JavaTest $test
     }

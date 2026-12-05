@@ -63,14 +63,14 @@ final class RoomWallOcclusion {
     }
 
     static Selection capture(IsoGameCharacter player, List<Layout.Rect> occupied, Layout.Sight eye) {
-        var current = player.getCurrentSquare();
+        var current = StairView.square(player);
         if (occupied.isEmpty() || current == null || current.getRoom() == null) {
             clear();
             return Selection.EMPTY;
         }
         var cell = IsoWorld.instance.getCell();
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
-        int floor = (int) Math.floor(player.getZ());
+        int floor = StairView.floor(player);
         long now = System.nanoTime();
         Candidates cache = candidates;
         boolean valid = matches(cache, cell, player, current.getRoom(), cx, cy, floor, occupied);
