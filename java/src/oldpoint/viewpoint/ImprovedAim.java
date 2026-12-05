@@ -86,8 +86,7 @@ public final class ImprovedAim {
                 && (player.isAiming() || (GamepadAim.bound(player) && player.isPrecisionAimKeyDown()))
                 && !player.isDead()
                 && firearm(player.getPrimaryHandItem())
-                && !player.isShoving()
-                && !player.isDoStomp()
+                // Keep the improved reticle through a shove or stomp; hiding it let the native one show instead.
                 && !SettingsWindow.shown()
                 && (GamepadAim.bound(player) ? !zombie.ui.UIManager.isModalVisible() : !Pointer.overUI());
     }
