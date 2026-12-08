@@ -37,6 +37,8 @@ local viewCycle = options:addTickBox(
     true
 )
 
+local startupOverhead = options:addTickBox("startupOverhead", getText("UI_OldPoint_StartupOverhead"), false)
+
 local nativeFixedView = options:addTickBox(
     "nativeFixedView",
     textOrFallback("UI_OldPoint_NativeFixedView", "Use vanilla fixed camera angle"),
@@ -125,8 +127,15 @@ local treeClearingRadius = options:addSlider(
     textOrFallback("UI_OldPoint_TreeClearingHelp", "Show folded trees and 3D trees as outlines within the same circle, centred one radius toward the camera. Radius 0 disables the effect.")
 )
 
+local stairView = options:addTickBox(
+    "stairView", textOrFallback("UI_OldPoint_StairView", "See the upper floor while climbing stairs"), true,
+    textOrFallback("UI_OldPoint_StairViewHelp", "On the upper half of a staircase, show the floor at its top with its lighting and the zombies near the landing, as Peek a View does.")
+)
+
 local itemMenu = options:addTickBox("viewpointItemMenu", getText("UI_OldPoint_ItemMenu"), false,
     getText("UI_OldPoint_ItemMenuHelp"))
+
+local backpack = options:addTickBox("controllerBackpack", getText("UI_OldPoint_ControllerBackpack"), false)
 
 local tiltEnabled = options:addTickBox("tiltEnabled", getText("UI_OldPoint_TiltTilt"), false)
 local tiltFocus = options:addSlider("tiltFocus", getText("UI_OldPoint_TiltFocus"), 0, 100, 1, 50)
@@ -148,54 +157,67 @@ local padHead = options:addTickBox("gamepadAssistHead", getText("UI_OldPoint_Pad
 
 local padLock = options:addTickBox("gamepadTargetLock", getText("UI_OldPoint_PadLock"), false)
 
+local cameraButton = options:addComboBox("controllerCameraButton", getText("UI_OldPoint_PadCameraButton"))
+cameraButton:addItem("L3")
+cameraButton:addItem("LB", true)
+
 local mirrorOptions = {
+    cameraButton,
     tiltEnabled, tiltFocus, tiltBand, tiltCurve, tiltFollow,
     debugMenu,
-    itemMenu,
+    itemMenu, backpack,
     enterOverheadKey, resetOverheadKey, rotationControl, rotationKey, stepAngle,
-    stepLeft, stepRight, viewCycle, nativeFixedView, verticalViewAdjustment, enteringBuilding, leavingBuilding,
+    stepLeft, stepRight, viewCycle, startupOverhead, nativeFixedView, verticalViewAdjustment, enteringBuilding, leavingBuilding,
     enteringDriver, leavingDriver, aimingCamera, releasedCamera, playerOutline,
     aimingSystem, visionRange, visionIndicator, visionShade, visionShadeStrength, minimumDistance, maximumDistance,
     steppedZoom, zoomStepSize, padGain, padAssist, padHead, padLock, lockGain,
-    memoryPolicy, treeClearing, treeClearingRadius
+    memoryPolicy, treeClearing, treeClearingRadius, stairView
 }
 local mirrorReady = false
 local minimumMigrationDone = false
-local cameraOptions = {
-    enterOverheadRemembered=true, resetOverheadOrientation=true, cameraControlMode=true,
-    cameraRotationKey=true, stepRotationAngle=true, stepRotationLeft=true,
-    stepRotationRight=true, threeViewCycle=true, nativeFixedView=true, verticalViewAdjustment=true,
-    minimumDistance=true, maximumDistance=true, steppedZoom=true, zoomStepSize=true
-}
-local visionOptions = {
-    playerOcclusionOutline=true, visionRangeEnabled=true,
-    visionRangeIndicator=true, visionOutsideStyle=true, visionOutsideStrength=true, treeClearing=true, treeClearingRadiusExpanded=true
-}
-local aimingOptions = { aimingSystem=true }
-local experimentalOptions = { tiltEnabled=true, tiltFocus=true, tiltBand=true, tiltCurve=true, tiltFollow=true, viewpointItemMenu=true, showDebugMenu=true,
-    enteringBuildingMode=true, leavingBuildingMode=true, enteringDriverMode=true,
-    leavingDriverMode=true, aimingCameraMode=true, releasedCameraMode=true
+local menuLayout = {
+    {"SettingsCamera",
+        {"GroupOptions", startupOverhead, viewCycle, nativeFixedView},
+        {"GroupKeys", enterOverheadKey, resetOverheadKey, rotationControl, rotationKey, stepAngle, stepLeft, stepRight},
+        {"GroupView", verticalViewAdjustment, minimumDistance, maximumDistance, steppedZoom, zoomStepSize},
+        {"GroupAuto", enteringBuilding, leavingBuilding, enteringDriver, leavingDriver, aimingCamera, releasedCamera},
+        {"GroupTilt", tiltEnabled, tiltFocus, tiltBand, tiltCurve, tiltFollow}},
+    {"SettingsVisual",
+        {"GroupVision", visionRange, visionIndicator, visionShade, visionShadeStrength},
+        {"GroupCutaway", playerOutline, treeClearing, treeClearingRadius, stairView}},
+    {"GroupFeatures",
+        {"GroupAimSystem", aimingSystem},
+        {"GroupLoot", itemMenu},
+        {"GroupDebug", debugMenu}},
+    {"PadTab",
+        {"SettingsAiming", padGain, padAssist, padHead, padLock, lockGain},
+        {"GroupLoot", itemMenu, backpack},
+        {"GroupPadCamera", cameraButton}},
+    {"SettingsPerformance",
+        {"SettingsPerformance", memoryPolicy}},
+    {"SettingsExperimental"},
 }
 
 local function registerMirror()
     if mirrorReady or not OldPointBridge or not OldPointBridge.settingsToggle then return end
-    local cameraName = textOrFallback("UI_OldPoint_SettingsCamera", "Camera controls")
-    local visionName = textOrFallback("UI_OldPoint_SettingsVisual", "Visibility")
-    local aimingName = textOrFallback("UI_OldPoint_SettingsAiming", "Aiming")
-    local experimentalName = textOrFallback("UI_OldPoint_SettingsExperimental", "Experimental")
-    local performanceName = textOrFallback("UI_OldPoint_SettingsPerformance", "Performance")
-    local camera, vision, aiming, experimental, performance =
-        "OldPoint/" .. cameraName, "OldPoint/" .. visionName,
-        "OldPoint/" .. aimingName, "OldPoint/" .. experimentalName,
-        "OldPoint/" .. performanceName
-    local padName = getText("UI_OldPoint_PadTab")
-    local padSection = "OldPoint/" .. padName
-    OldPointBridge.settingsTabs(table.concat({experimentalName, cameraName, visionName, aimingName, padName, performanceName}, "\t"))
+    local descriptions, sections = {}, {}
+    for _, tab in ipairs(menuLayout) do
+        local rows = {getText("UI_OldPoint_" .. tab[1])}
+        for i = 2, #tab do
+            local group = tab[i]
+            local fields = {getText("UI_OldPoint_" .. group[1])}
+            for j = 2, #group do
+                local id = group[j].id
+                fields[#fields + 1] = id
+                sections[id] = sections[id] or ("OldPoint/" .. rows[1])
+            end
+            rows[#rows + 1] = table.concat(fields, "\t")
+        end
+        descriptions[#descriptions + 1] = table.concat(rows, "\n")
+    end
+    OldPointBridge.settingsTabs(table.concat(descriptions, "\r"))
     for _, option in ipairs(mirrorOptions) do
-        local section = (option == padGain or option == padAssist or option == padHead or option == padLock or option == lockGain) and padSection or cameraOptions[option.id] and camera
-            or visionOptions[option.id] and vision
-            or aimingOptions[option.id] and aiming
-            or experimentalOptions[option.id] and experimental or performance
+        local section = sections[option.id]
         local help = option.tooltip or ""
         local ok, error = pcall(function()
             if option.type == "tickbox" then
@@ -223,6 +245,13 @@ local function registerMirror()
         for _, option in ipairs({tiltFocus, tiltBand, tiltCurve, tiltFollow}) do
             OldPointBridge.settingsShownWhen(option.id, "tiltEnabled", 1)
         end
+        for _, option in ipairs({visionIndicator, visionShade, visionShadeStrength}) do
+            OldPointBridge.settingsShownWhen(option.id, visionRange.id, 1)
+        end
+        OldPointBridge.settingsShownWhen(treeClearingRadius.id, treeClearing.id, 1)
+        OldPointBridge.settingsShownWhen(padHead.id, padAssist.id, 1)
+        OldPointBridge.settingsShownWhen(lockGain.id, padLock.id, 1)
+        OldPointBridge.settingsShownWhen("controllerBackpack", "viewpointItemMenu", 1)
         OldPointBridge.settingsShownWhen("zoomStepSize", "steppedZoom", 1)
         OldPointBridge.settingsShownWhen("verticalViewAdjustment", "nativeFixedView", 0)
         OldPointBridge.settingsShownWhen("cameraRotationKey", "cameraControlMode", 0)
@@ -259,6 +288,8 @@ local function pullMirror()
 end
 
 local function applyOptions()
+    OldPointPadCameraLB = cameraButton:getValue() ~= 1
+    if OldPointBridge and OldPointBridge.setControllerCameraLB then OldPointBridge.setControllerCameraLB(OldPointPadCameraLB) end
     if OldPointBridge and OldPointBridge.setVerticalViewAdjustment then
         OldPointBridge.setVerticalViewAdjustment(verticalViewAdjustment:getValue())
     end
@@ -279,6 +310,9 @@ local function applyOptions()
         OldPointBridge.configureGamepadAim(padGain:getValue(), padAssist:getValue() == true)
     end
     OldPointDebugMenuEnabled = debugMenu:getValue() == true
+    if OldPointBridge and OldPointBridge.setControllerBackpack then
+        OldPointBridge.setControllerBackpack(backpack:getValue() == true)
+    end
     if OldPointBridge and OldPointBridge.setItemMenuEnabled then
         OldPointBridge.setItemMenuEnabled(itemMenu:getValue() == true)
     end
@@ -352,15 +386,26 @@ local function applyOptions()
         treeClearingRadius:setValue(radius)
         OldPointBridge.setTreeClearing(treeClearing:getValue() == true and radius > 0, radius)
     end
+    if OldPointBridge and OldPointBridge.setStairView then
+        OldPointBridge.setStairView(stairView:getValue() == true)
+    end
     pushMirror()
     if migratedMinimum then PZAPI.ModOptions:save() end
 end
 
 options.apply = applyOptions
+local function enterStartupView()
+    if not getPlayer() or isGamePaused() then return end
+    Events.OnTick.Remove(enterStartupView)
+    if startupOverhead:getValue() and OldPointBridge and not OldPointBridge.topDownActive() then
+        OldPointBridge.enterOverheadRemembered()
+    end
+end
 Events.OnGameStart.Add(applyOptions)
 Events.OnGameStart.Add(function()
     if OldPointBridge and OldPointBridge.resetAutomaticCamera then OldPointBridge.resetAutomaticCamera() end
     if OldPointBridge and OldPointBridge.resetAimCamera then OldPointBridge.resetAimCamera() end
+    if startupOverhead:getValue() then Events.OnTick.Add(enterStartupView) end
 end)
 Events.OnTick.Add(function()
     if mirrorReady and OldPointBridge and OldPointBridge.settingsChanged
@@ -379,6 +424,7 @@ Events.OnTick.Add(function()
 end)
 
 Events.OnPostUIDraw.Add(function()
+    if OldPointBridge and OldPointBridge.drawVehicleArea then OldPointBridge.drawVehicleArea() end
     if OldPointBridge and OldPointBridge.drawImprovedAim then OldPointBridge.drawImprovedAim() end
 end)
 Events.OnHitZombie.Add(function(zombie, attacker, bodyPart, weapon)

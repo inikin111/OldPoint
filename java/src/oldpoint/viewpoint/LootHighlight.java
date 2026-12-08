@@ -7,6 +7,7 @@ import viewpoint.visibility.Edges;
 import viewpoint.visibility.Owner;
 import viewpoint.world.ChunkCache;
 import zombie.characters.IsoPlayer;
+import zombie.inventory.ItemContainer;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
 import zombie.iso.objects.IsoDeadBody;
@@ -34,7 +35,17 @@ public final class LootHighlight {
         }
         // Viewpoint drops its outline when it finds no action for the aimed object (crafting
         // workstations), although a click still reaches it. Outline the aimed object first.
-        IsoObject hovered = MouseInteraction.picked();
+        ItemContainer container = ControllerLootNavigation.worldContainer();
+        IsoObject active = container == null ? null : container.getParent();
+        if (container != null && container.getContainingItem() != null) {
+            active = container.getContainingItem().getWorldItem();
+        }
+        boolean switchModel = active != null && !(active instanceof IsoPlayer)
+                && frame.lootVehicle == null && frame.lootCharacter == null;
+        if (switchModel && active == frame.lootObject) {
+            return;
+        }
+        IsoObject hovered = switchModel ? active : MouseInteraction.picked();
         IsoObject object = hovered != null ? hovered : selected;
         if (object == null) {
             return;
@@ -45,7 +56,7 @@ public final class LootHighlight {
                 || frame.lootVehicle != null
                 || frame.lootCharacter != null
                 || scene.targetSquare >= 0;
-        if (hovering) {
+        if (hovering && !switchModel) {
             return;
         }
         try {
@@ -59,6 +70,10 @@ public final class LootHighlight {
                     return;
                 }
                 frame.lootSquare = square;
+                frame.lootObject = null;
+                scene.targetMesh = null;
+                scene.targetSquare = -1;
+                scene.targetObject = -1;
                 frame.lootItems.clear();
                 frame.lootItems.add(item.getItem());
                 return;
@@ -72,6 +87,7 @@ public final class LootHighlight {
             int kind = body || object.getSprite() == null ? 0 : Edges.ownerKind(object, object.getSprite());
             int owner = Owner.of(local, kind == Owner.NONE ? Owner.CONTENTS : kind);
             frame.lootSquare = square;
+            frame.lootItems.clear();
             frame.lootObject = object;
             scene.targetMesh = ChunkCache.meshOn(square);
             scene.targetOwner = owner;

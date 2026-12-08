@@ -21,6 +21,7 @@ public final class Pointer {
     private static final class Ray {
         final Vector4d near = new Vector4d(), far = new Vector4d();
         final Vector2 cursor = new Vector2();
+        final zombie.iso.Vector3 assisted = new zombie.iso.Vector3();
     }
 
     private static final ThreadLocal<Ray> rays = ThreadLocal.withInitial(Ray::new);
@@ -210,6 +211,15 @@ public final class Pointer {
             if (!GamepadAim.cursor((zombie.characters.IsoPlayer) player, p.width, p.height, ray.cursor, false)) {
                 result.set(0, 0);
                 return true;
+            }
+            if (firearm) {
+                if (GamepadAim.assistedPoint((zombie.characters.IsoPlayer) player, ray.assisted)) {
+                    result.set(ray.assisted.x - player.getAimOriginPosX(), ray.assisted.y - player.getAimOriginPosY());
+                    if (result.getLengthSquared() > 0) {
+                        result.normalize();
+                    }
+                    return true;
+                }
             }
             mouseX = ray.cursor.x;
             mouseY = ray.cursor.y;

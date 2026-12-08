@@ -104,6 +104,10 @@ public final class ProjectionDepthTest {
         }
         inline("FloorOverlayDepth$PackPlacementPatch", "viewpoint.world.PackGather", "place");
         inline("ControllerItemMenu$PanelScope", "viewpoint.interact.LootPanel", "render");
+        inline("BackpackPanel$FocusedItem", "viewpoint.interact.LootMenu", "chosen");
+        inline("ControllerItemMenu$FixedColumnWidth", "viewpoint.interact.LootPanel", "width");
+        inline("ControllerLootNavigation$LeftPressed", "zombie.input.JoypadManager", "isLTPressed");
+        inline("ControllerLootNavigation$RightPressed", "zombie.input.JoypadManager", "isRTPressed");
         inline("ControllerItemMenu$PanelOffset", "viewpoint.platform.LiveSettings$Number", "get");
         inline("ControllerItemMenu$PanelWidth", "zombie.core.Core", "getScreenWidth");
         inline("ControllerItemMenu$PanelHeight", "zombie.core.Core", "getScreenHeight");

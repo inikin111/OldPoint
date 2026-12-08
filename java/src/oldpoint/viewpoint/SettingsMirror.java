@@ -1,7 +1,7 @@
 package oldpoint.viewpoint;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Constructor;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,9 +20,12 @@ final class SettingsMirror {
     private static Method declareKey;
     private static Method setKey;
     private static Method pageName;
-    private static Method nativeTabs;
-    private static Constructor<?> nativeSubtab;
-    private static List<?> tabs = List.of();
+    private record Group(String title, List<String> ids) {}
+    private static Method pageBar;
+    private static Method card;
+    private static String[] tabNames;
+    private static List<List<Group>> groups;
+    private static int selectedTab;
     private static boolean reported;
 
     private SettingsMirror() {}
@@ -148,24 +151,33 @@ final class SettingsMirror {
     static void tabs(String labels) {
         try {
             Class<?> pages = Class.forName("viewpoint.platform.SettingsPages");
-            Class<?> subtab = Class.forName("viewpoint.platform.SettingsPages$Subtab");
-            nativeSubtab = subtab.getDeclaredConstructor(String.class, List.class);
-            nativeSubtab.setAccessible(true);
-            nativeTabs = pages.getDeclaredMethod("subtabs", String.class, List.class,
-                    java.util.Set.class, Map.class, float.class, Runnable.class);
-            nativeTabs.setAccessible(true);
-            ArrayList<Object> configured = new ArrayList<>();
-            for (String label : labels.split("\\t", -1)) {
-                configured.add(nativeSubtab.newInstance(label, List.of("OldPoint/" + label)));
+            pageBar = Class.forName("viewpoint.platform.Widgets").getDeclaredMethod(
+                    "pages", String.class, String[].class, int.class);
+            card = pages.getDeclaredMethod("card", String.class, String.class, Set.class, Map.class, float.class);
+            pageBar.setAccessible(true);
+            card.setAccessible(true);
+            var names = new ArrayList<String>();
+            var layout = new ArrayList<List<Group>>();
+            for (String tab : labels.split("\r")) {
+                String[] rows = tab.split("\n");
+                names.add(rows[0]);
+                var cards = new ArrayList<Group>();
+                for (int i = 1; i < rows.length; i++) {
+                    var fields = List.of(rows[i].split("\t"));
+                    cards.add(new Group(fields.get(0), fields.subList(1, fields.size())));
+                }
+                layout.add(cards);
             }
-            tabs = List.copyOf(configured);
+            tabNames = names.toArray(String[]::new);
+            groups = layout;
+            selectedTab = 0;
         } catch (ReflectiveOperationException | RuntimeException error) {
             report(error);
         }
     }
 
     static boolean drawTabs(Object page, Map<?, ?> byTab, Map<?, ?> byPlace, float width) {
-        if (nativeTabs == null || tabs.isEmpty()) {
+        if (groups == null || groups.isEmpty()) {
             return false;
         }
         try {
@@ -176,7 +188,12 @@ final class SettingsMirror {
             if (!"OldPoint".equals(pageName.invoke(page))) {
                 return false;
             }
-            nativeTabs.invoke(null, "OldPoint", tabs, byTab.get("OldPoint"), byPlace, width, null);
+            selectedTab = (int) pageBar.invoke(null, "OldPoint", tabNames, selectedTab);
+            for (Group group : groups.get(selectedTab)) {
+                String section = "OldPoint/" + tabNames[selectedTab] + "/" + group.title();
+                var rows = group.ids().stream().map(settings::get).filter(java.util.Objects::nonNull).toList();
+                card.invoke(null, section, group.title(), Set.of(), Map.of(section, rows), width);
+            }
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {
             report(error);

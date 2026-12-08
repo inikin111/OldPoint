@@ -35,12 +35,14 @@ final class NativeCutaway implements AutoCloseable {
 
     void prepare(IsoPlayer player) {
         long now = System.nanoTime();
-        int floor = (int) Math.floor(player.getZ());
+        int floor = StairView.floor(player);
+        var stair = StairView.active(player);
+        var own = StairView.square(player);
         Cached old = cached;
         if (old != null
                 && old.cell == cell
                 && old.player == player
-                && old.square == player.getCurrentSquare()
+                && old.square == own
                 && old.floor == floor
                 && now - old.time < 120_000_000L) {
             rooms.addAll(old.rooms);
@@ -49,7 +51,17 @@ final class NativeCutaway implements AutoCloseable {
         // Viewpoint can bypass RenderTiles, so refresh native room selection
         // explicitly instead of consuming stale square cutaway flags.
         cell.SetCutawayRoomsForPlayer();
-        var selected = cell.tempPlayerCutawayRoomIds.get(index);
+        java.util.List<Long> selected = cell.tempPlayerCutawayRoomIds.get(index);
+        if (stair != null) {
+            // Native selection follows the player's own square; while climbing, cut at the landing's room instead.
+            selected = new ArrayList<>();
+            if (stair.landingRoom() != -1) {
+                selected.add(stair.landingRoom());
+            }
+            if (own != null && own.getRoomID() != -1 && own.getRoomID() != stair.landingRoom()) {
+                selected.add(own.getRoomID());
+            }
+        }
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
         var seen = new java.util.HashSet<RoomDef>();
         for (int y = cy - 12; y <= cy + 12; y++) {
@@ -66,7 +78,7 @@ final class NativeCutaway implements AutoCloseable {
                 }
             }
         }
-        cached = new Cached(cell, player, player.getCurrentSquare(), floor, now, List.copyOf(rooms));
+        cached = new Cached(cell, player, own, floor, now, List.copyOf(rooms));
     }
 
     @Override

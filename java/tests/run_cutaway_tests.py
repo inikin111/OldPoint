@@ -3,6 +3,8 @@ import argparse
 import subprocess
 from pathlib import Path
 
+from test_stubs import ISO_OBJECT, POINTER, STAIR_VIEW, VECTOR3F
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "java" / "build" / "cutaway-fixtures"
 STUBS = {
@@ -72,6 +74,8 @@ public class IsoGridSquare {
     public boolean isCouldSee(int index){return visible;}
     public Object northWall, westWall, northGarage, westGarage;
     public Object getWall(boolean north){return north ? northWall : westWall;}
+    public Object getWall(){return northWall != null ? northWall : westWall;}
+    public int getX(){return x;} public int getY(){return y;} public int getZ(){return z;}
     public Object getGarageDoor(boolean north){return north ? northGarage : westGarage;}
 }
 """,
@@ -119,8 +123,12 @@ public class IsoGameCharacter {
 }
 """,
     "zombie/characters/IsoPlayer.java": """package zombie.characters;
-public class IsoPlayer extends IsoGameCharacter { public int getIndex(){return 0;} }
+public class IsoPlayer extends IsoGameCharacter { public boolean aiming; public int getIndex(){return 0;} public boolean isAiming(){return aiming;} }
 """,
+    "oldpoint/viewpoint/StairView.java": STAIR_VIEW,
+    "oldpoint/viewpoint/Pointer.java": POINTER,
+    "org/joml/Vector3f.java": VECTOR3F,
+    "zombie/iso/IsoObject.java": ISO_OBJECT,
     "oldpoint/viewpoint/OcclusionSnapshot.java": """package oldpoint.viewpoint;
 record OcclusionSnapshot() {
     record Wall(int x,int y,int floor,int kind){}
@@ -146,7 +154,7 @@ def main():
     classes = OUT / "classes"
     classes.mkdir(parents=True, exist_ok=True)
     product = ROOT / "java" / "src" / "oldpoint" / "viewpoint"
-    for name in ("Layout", "CaptureScan", "CutawayGeometry", "OutdoorTargets", "OutdoorCutaway", "RoomWallOcclusion", "NativeCutaway", "CutawayProjection", "WallTopology", "WallContour"):
+    for name in ("Layout", "CaptureScan", "CutawayGeometry", "OutdoorTargets", "OutdoorCutaway", "RoomWallOcclusion", "NativeCutaway", "CutawayProjection", "WallTopology", "WallContour", "SquareObjects"):
         sources.append(str(product / (name + ".java")))
     sources.append(str(ROOT / "java/tests/oldpoint/viewpoint/CutawaySelectionTest.java"))
     sources.append(str(ROOT / "java/tests/oldpoint/viewpoint/WallTopologyCaptureTest.java"))

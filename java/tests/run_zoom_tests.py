@@ -28,6 +28,11 @@ public final class SettingsWindow { public static boolean shown() { return false
     'oldpoint/viewpoint/ZoomRuntime.java': '''package oldpoint.viewpoint;
 final class CameraController { static boolean topDownActive() { return true; } }
 final class Pointer { static boolean overUI() { return false; } }
+// The fixtures zoom with the mouse wheel: no controller is bound.
+final class GamepadAim { static boolean bound(zombie.characters.IsoPlayer player) { return false; } }
+''',
+    'zombie/characters/IsoPlayer.java': '''package zombie.characters;
+public final class IsoPlayer { public static final IsoPlayer[] players = new IsoPlayer[4]; }
 ''',
     'oldpoint/viewpoint/ZoomLimitsTest.java': '''package oldpoint.viewpoint;
 import zombie.core.Core;

@@ -5,6 +5,9 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = {
+    'zombie/iso/Vector2.java': '''package zombie.iso;
+public final class Vector2 { public float x, y; }
+''',
     'oldpoint/viewpoint/ProjectionDepth.java': '''package oldpoint.viewpoint;
 import viewpoint.core.Frame;
 final class ProjectionDepth { static boolean capture(Frame frame, boolean overhead) { return false; } }
@@ -50,6 +53,9 @@ public final class IsoPlayer extends IsoGameCharacter {
     public int getIndex() { return 0; }
     public boolean isAiming() { return false; }
     public boolean isDead() { return false; }
+    public int getPlayerNum() { return 0; }
+    public boolean isLookingWhileInVehicle() { return false; }
+    public boolean isPrecisionAimKeyDown() { return false; }
 }
 ''',
     'zombie/core/Core.java': '''package zombie.core;
@@ -63,12 +69,15 @@ public final class Core {
     public float getZoom(int index) { return 1; }
     public int getScreenWidth() { return 1920; }
     public int getScreenHeight() { return 1080; }
+    public boolean getOptionShowCursorWhileAiming() { return false; }
+    public int getIsoCursorVisibility() { return 1; }
 }
 ''',
     'zombie/iso/IsoCamera.java': '''package zombie.iso;
 public final class IsoCamera {
     public static final PlayerCamera[] cameras = {new PlayerCamera()};
     public static int getScreenHeight(int index) { return 1080; }
+    public static int getScreenWidth(int index) { return 1920; }
 }
 ''',
     'zombie/iso/PlayerCamera.java': '''package zombie.iso;
@@ -78,7 +87,22 @@ public final class PlayerCamera { public float rightClickX, rightClickY; }
 public final class GameTime { public static boolean isGamePaused() { return false; } }
 ''',
     'zombie/ui/UIManager.java': '''package zombie.ui;
-public final class UIManager { public static boolean isModalVisible() { return false; } }
+public final class UIManager {
+    public static boolean isModalVisible() { return false; }
+    public static boolean isForceCursorVisible() { return false; }
+}
+''',
+    'zombie/GameWindow.java': '''package zombie;
+public final class GameWindow {
+    public static final Input GameInput = new Input();
+    public static final class Input {
+        public int getAxisCount(int id) { return 0; }
+        public float getAxisValue(int id, int axis) { return 0; }
+    }
+}
+''',
+    'viewpoint/input/PadLook.java': '''package viewpoint.input;
+public final class PadLook { public static int bind(Object player) { return -1; } }
 ''',
     'viewpoint/platform/SettingsWindow.java': '''package viewpoint.platform;
 public final class SettingsWindow { public static boolean shown() { return false; } }
@@ -137,7 +161,17 @@ final class Interior {
     }
 }
 final class TerrainCamera { static float height(float x, float y) { return 0.5f; } }
-final class Zoom { static float factor() { return 1; } }
+final class Zoom { static float factor() { return 1; } static float renderedFactor() { return 1; } }
+// The fixtures play with a mouse: no controller is bound.
+final class GamepadAim {
+    static boolean bound(IsoPlayer player) { return false; }
+    static Object targetFor(IsoPlayer player) { return null; }
+    static boolean distanceAimHeld(IsoPlayer player) { return false; }
+    static void cameraPan(zombie.iso.Vector2 out) { out.x = out.y = 0; }
+}
+final class ZombieVisibility { static void setPan(float x, float y) {} }
+// The fixtures have no controller driving the camera.
+final class ControllerCameraControl { static boolean active() { return false; } }
 final class Rc2OrbitInterpolation {
     static boolean capture(boolean active, Frame frame) { return active; }
 }

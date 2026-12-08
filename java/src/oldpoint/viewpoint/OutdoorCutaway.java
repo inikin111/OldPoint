@@ -78,7 +78,7 @@ final class OutdoorCutaway {
 
     private static OutdoorCutaway.Selection capture(IsoPlayer player, Layout.Sight eye, boolean includeWalls) {
         var cell = IsoWorld.instance.getCell();
-        int floor = (int) Math.floor(player.getZ());
+        int floor = StairView.floor(player);
         long now = System.nanoTime();
         var old = cached;
         boolean same =
@@ -93,7 +93,10 @@ final class OutdoorCutaway {
         }
         // At most 13 evaluations/sec while moving; refresh stationary topology
         // periodically too, for native room/structure/visibility changes.
-        if (same && (now - old.time < 75_000_000L || near(old.eye, eye) && now - old.time < 200_000_000L)) {
+        // While aiming the aimed-at spot moves with the cursor, so keep the short refresh.
+        boolean aiming = player.isAiming();
+        if (same && (now - old.time < 75_000_000L
+                || !aiming && near(old.eye, eye) && now - old.time < 200_000_000L)) {
             return old.result;
         }
         var camera = CutawayProjection.Camera.perspective(eye);
@@ -118,8 +121,21 @@ final class OutdoorCutaway {
         ArrayList<OutdoorCutaway.Wall> walls = new ArrayList<>();
         int cx = (int) Math.floor(player.getX()), cy = (int) Math.floor(player.getY());
         if (includeWalls) {
-            for (int y = cy - 12; y <= cy + 12; y++) {
-                for (int x = cx - 12; x <= cx + 12; x++) {
+            // Walls that can hide a target lie between it and the camera: scan the targets' extent plus a margin,
+            // never less than the native 12 tiles around the player.
+            int minX = cx - 12, maxX = cx + 12, minY = cy - 12, maxY = cy + 12;
+            for (var target : targets) {
+                minX = Math.min(minX, (int) Math.floor(target.x()) - 4);
+                maxX = Math.max(maxX, (int) Math.floor(target.x()) + 4);
+                minY = Math.min(minY, (int) Math.floor(target.y()) - 4);
+                maxY = Math.max(maxY, (int) Math.floor(target.y()) + 4);
+            }
+            minX = Math.max(minX, cx - 26);
+            maxX = Math.min(maxX, cx + 26);
+            minY = Math.max(minY, cy - 26);
+            maxY = Math.min(maxY, cy + 26);
+            for (int y = minY; y <= maxY; y++) {
+                for (int x = minX; x <= maxX; x++) {
                     var square = cell.getGridSquare(x, y, floor);
                     if (square == null) {
                         continue;

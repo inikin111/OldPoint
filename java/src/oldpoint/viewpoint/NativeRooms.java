@@ -47,14 +47,14 @@ final class NativeRooms {
     }
 
     static Selection capture(IsoPlayer player, List<Layout.Rect> occupied) {
-        var square = player.getCurrentSquare();
+        var square = StairView.square(player);
         var own = square == null ? null : square.getRoom();
         var b = square == null ? null : square.getBuilding();
         if (own == null || b == null || b.getDef() == null) {
             clear();
             return new Selection(occupied, List.of());
         }
-        int z = (int) Math.floor(player.getZ());
+        int z = StairView.floor(player);
         var world = zombie.iso.IsoWorld.instance.getCell();
         boolean same = building == b && owner == player && cell == world && floor == z;
         long now = System.currentTimeMillis();

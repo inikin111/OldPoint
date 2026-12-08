@@ -13,7 +13,7 @@ import zombie.iso.Vector2;
 @Exposer.LuaClass(name = "OldPointBridge")
 public final class Bridge {
     static {
-        System.out.println("[OldPoint] loaded build 0.6.163: Viewpoint 0.1.7, game 42.22");
+        System.out.println("[OldPoint] loaded build 0.6.164: Viewpoint 0.1.7, game 42.22");
     }
 
     private Bridge() {}
@@ -137,6 +137,10 @@ public final class Bridge {
         TreeClearing.configure(enabled, radius);
     }
 
+    public static void setStairView(boolean enabled) {
+        StairView.configure(enabled);
+    }
+
     public static void setAutomaticCameraModes(double enter, double leave, double driver, double leaveDriver) {
         CameraController.setAutomaticCameraModes(enter, leave, driver, leaveDriver);
     }
@@ -201,12 +205,43 @@ public final class Bridge {
 
     private static volatile boolean itemMenuEnabled;
 
+    private static volatile boolean controllerBackpack;
+
+    public static void setControllerBackpack(boolean enabled) {
+        controllerBackpack = enabled;
+    }
+
+    public static boolean backpackMenuShown() {
+        return controllerBackpack && controllerItemMenuShown() && ControllerLootNavigation.hasWorldContainer();
+    }
+
+    public static boolean backpackItemFocused() {
+        // VP clears its "shown" flag while executing pending actions in its next snapshot.
+        return controllerBackpack && ControllerLootNavigation.playerColumn && controllerItemMenuActive();
+    }
+
+    public static void bindBackpack(zombie.inventory.ItemContainer bag) {
+        BackpackPanel.bind(bag);
+    }
+
+    public static zombie.inventory.ItemContainer updateCarriedBags(zombie.characters.IsoPlayer player, boolean cycle) {
+        return BackpackPanel.update(player, cycle);
+    }
+
+    public static zombie.inventory.InventoryItem selectedBackpackItem() {
+        return BackpackPanel.selected();
+    }
+
     public static void setItemMenuEnabled(boolean enabled) {
         itemMenuEnabled = enabled;
     }
 
     public static boolean hideItemMenu() {
         return topDownActive() && (!itemMenuEnabled || ControllerCameraControl.active());
+    }
+
+    public static void setControllerCameraLB(boolean enabled) {
+        ControllerCameraControl.useLB = enabled;
     }
 
     public static void setControllerCameraPanel(boolean shown) {
@@ -267,10 +302,20 @@ public final class Bridge {
         ResourceBudget.tick();
         Pointer.refreshUI();
         ImprovedAim.update();
+        BloodFxCompat.sample();
     }
 
     public static void drawImprovedAim() {
         ImprovedAim.draw();
+    }
+
+    public static void drawVehicleArea() {
+        VehicleArea.draw();
+    }
+
+    public static void setSearchOverlay(boolean on, double radius, double darkness, double desaturation,
+            double blur) {
+        SearchShade.setSearch(on, radius, darkness, desaturation, blur);
     }
 
     public static void improvedAimHit(Object target, Object attacker, Object bodyPart, Object weapon) {
@@ -962,6 +1007,7 @@ public final class Bridge {
             source = PlayerOutline.shader(path, source);
             source = VisionIndicator.shader(path, source);
             source = VisionShade.shader(path, source);
+            source = SearchShade.shader(path, source);
             source = OpeningSource.library(path, source);
             source = TreeCards.library(path, source);
             source = Interior.shader(path, source);
@@ -979,6 +1025,7 @@ public final class Bridge {
             Interior.uniforms(program);
             OverheadWeather.uniforms(program);
             VisionShade.uniforms(program);
+            SearchShade.uniforms(program);
         }
     }
 

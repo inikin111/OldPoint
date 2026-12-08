@@ -61,9 +61,12 @@ if ($selected -contains 'Occlusion') {
     foreach ($runner in @('run_cutaway_tests.py', 'run_object_fade_tests.py')) {
         Invoke-PythonTest "java\tests\$runner" @('--jdk', $Jdk)
     }
-    Invoke-PythonTest 'java\tests\run_opening_tests.py' @(
-        '--jdk', $Jdk, '--tiles', (Join-Path (Split-Path -Parent $Game) 'media\newtiledefinitions.tiles')
-    )
+    $media = Join-Path (Split-Path -Parent $Game) 'media'
+    $tiles = Join-Path $media 'tile_definitions\newtiledefinitions.tiles'
+    if (-not (Test-Path -LiteralPath $tiles)) {
+        $tiles = Join-Path $media 'newtiledefinitions.tiles'
+    }
+    Invoke-PythonTest 'java\tests\run_opening_tests.py' @('--jdk', $Jdk, '--tiles', $tiles)
     foreach ($test in @('OcclusionRulesTest', 'CutawayGeometryTest', 'CutawayProjectionTest')) {
         Invoke-JavaTest $test
     }
@@ -79,7 +82,20 @@ if ($selected -contains 'Hooks') {
         (Join-Path $repo '42\media\lua\client\OldPoint_ControllerItemMenu.lua'),
         (Join-Path $repo 'java\tests\controller_item_menu_test.lua')
     )
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java/tests/controller_backpack_setup.lua'),
+        (Join-Path $repo '42/media/lua/client/OldPoint_ControllerBackpack.lua'),
+        (Join-Path $repo 'java/tests/controller_backpack_test.lua')
+    )
     $visionManifest = Join-Path $testOut 'vision-test.mf'
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java\tests\controller_camera_setup.lua'),
+        (Join-Path $repo 'java\tests\controller_reload_setup.lua'),
+        (Join-Path $repo '42\media\lua\client\OldPoint_ButtonPrompts.lua'),
+        (Join-Path $repo 'java\tests\controller_reload_test.lua')
+    )
     Invoke-JavaTest 'ControllerMenuLuaTest' @(
         (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
         (Join-Path $repo 'java\tests\controller_camera_setup.lua'),

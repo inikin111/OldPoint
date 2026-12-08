@@ -138,11 +138,15 @@ public final class CameraControllerTest {
                 require(CameraController.topDownActive(), "Free camera must not erase overhead latch");
             }
             case "disable" -> {
+                // Since 0.6.156 this only turns off the three-view cycle; it no longer leaves overhead.
                 overhead();
                 CameraController.setEnabled(false);
-                require(!CameraController.topDownActive() && View.thirdPerson, "Disable preserves third-person base");
+                Keys.THIRD_PERSON.pressed = true;
+                require(!CameraController.handleViewKey(), "Cycle off leaves the view key to Viewpoint");
+                require(CameraController.topDownActive() && View.thirdPerson, "Cycle off keeps the current view");
                 CameraController.setEnabled(true);
-                require(!CameraController.topDownActive(), "Re-enable must not resurrect exited overhead");
+                cycle();
+                require(!CameraController.topDownActive(), "Cycle on: overhead -> first person");
             }
             case "toggle-off" -> {
                 overhead();
@@ -187,10 +191,13 @@ public final class CameraControllerTest {
                 CameraController.configureStepRotation(true, 90, false, 20, 21);
                 float before = CameraController.orbitYaw();
                 zombie.input.GameKeyboard.held.add(21);
+                // Steps ease over ResetMotion's duration since 0.6.161; check where the step is heading.
                 CameraController.updateStepRotation(true);
-                close(CameraController.orbitYaw(), before + (float) Math.PI / 2, "One right step");
+                require(ResetMotion.active(), "A step starts an eased turn");
+                close(ResetMotion.targetOr(CameraController.orbitYaw()), before + (float) Math.PI / 2, "One right step");
                 CameraController.updateStepRotation(true);
-                close(CameraController.orbitYaw(), before + (float) Math.PI / 2, "Held key must not repeat step");
+                close(ResetMotion.targetOr(CameraController.orbitYaw()), before + (float) Math.PI / 2,
+                        "Held key must not repeat step");
             }
             case "facing" -> {
                 require(CameraController.requestCameraModeFacing(2, 1.1f), "Request facing");
@@ -208,7 +215,8 @@ public final class CameraControllerTest {
                 FP.completeActivation();
                 CameraController.afterToggle();
                 CameraController.setEnabled(true);
-                require(!CameraController.topDownActive(), "Disabled pending entry stays cancelled");
+                // Since 0.6.156 the cycle option no longer cancels an entry the player already asked for.
+                require(CameraController.topDownActive(), "Turning the cycle off keeps a pending entry");
             }
             case "seated-mode" -> {
                 player.vehicle = new Object();

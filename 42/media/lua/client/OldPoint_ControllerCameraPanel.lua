@@ -11,6 +11,20 @@ local nativeRepeat = ISJoystickButtonRadialMenu.onRepeatLeftStickButton
 local nativePromptUpdate = ISButtonPrompt.update
 local Panel = ISPanelJoypad:derive("OldPointControllerCameraPanel")
 local panel
+local lbWasDown = false
+local pendingLB
+local holdMillis = 300
+
+local function inventoryOpen()
+    local inventory, loot = getPlayerInventory(0), getPlayerLoot(0)
+    return (inventory and inventory:isVisible()) or (loot and loot:isVisible())
+end
+
+local function groundAttack(player)
+    player:setAimAtFloor(true)
+    player:AttemptAttack()
+end
+
 local savedAutoWalk = false
 
 local function eligible(pad)
@@ -31,14 +45,25 @@ local function close(nativeReleased)
         setPlayerButtonsActive(0, true)
     end
     local player = getSpecificPlayer(0)
-    if not nativeReleased and player and not player:getVehicle() then
+    if not old.shoulder and not nativeReleased and player and not player:getVehicle() then
         nativeRelease(Joypad.LStickButton, old.pad)
     end
-    if player then player:setJoypadIgnoreAimUntilCentered(true) end
+    if player and not old.shoulder then player:setJoypadIgnoreAimUntilCentered(true) end
 end
 
 function Panel:onJoypadDown(button, pad)
-    if not eligible(pad) or not isJoypadLeftStickButtonPressed(pad.id) then return end
+    if not eligible(pad) then return end
+    if self.shoulder then
+        local player = getSpecificPlayer(0)
+        if not JoypadButton.LeftBump:isDown(pad.id) then return end
+        if button == Joypad.XButton then
+            groundAttack(player)
+        elseif button == Joypad.YButton and ISFirearmRadialMenu.checkWeapon(player) then
+            ISReloadWeaponAction.OnPressRackButton(player, player:getPrimaryHandItem(), false)
+        end
+        return
+    end
+    if not isJoypadLeftStickButtonPressed(pad.id) then return end
     local player = getSpecificPlayer(0)
     if button == Joypad.XButton then
         ISJoystickButtonRadialMenu.onToggleCrouch(player)
@@ -55,7 +80,7 @@ end
 
 function Panel:onJoypadButtonReleased(button, pad)
     -- The normal controller dispatcher has already called nativeRelease.
-    if button == Joypad.LStickButton then close(true) end
+    if button == (self.shoulder and Joypad.LBumper or Joypad.LStickButton) then close(true) end
 end
 
 local function arrow(ui, x, y, dx, dy)
@@ -68,6 +93,7 @@ end
 function Panel:prerender()
     local player = getSpecificPlayer(0)
     if not player then return end
+    if self.shoulder then return end
     self:drawRect(0, 0, self.width, self.height, 0.86, 0.055, 0.06, 0.06)
     local cards = {
         { "crouch", player:isSneaking(), Joypad.Texture.XButton, "UI_OldPoint_PadCrouch" },
@@ -86,6 +112,7 @@ function Panel:prerender()
         self:drawTextureScaledAspect(card[3], buttonX, 112, 28, 28, 1, 1, 1, 1)
         self:drawText(label, buttonX + 38, 116, 1, 1, 1, 1, UIFont.Medium)
     end
+    if not self.camera then return end
     local zoomLabel, rotateLabel = getText("UI_OldPoint_PadCameraZoom"), getText("UI_OldPoint_PadCameraRotate")
     local zoomWidth = getTextManager():MeasureStringX(UIFont.Medium, zoomLabel)
     local rotateWidth = getTextManager():MeasureStringX(UIFont.Medium, rotateLabel)
@@ -111,11 +138,10 @@ end
 
 function ISJoystickButtonRadialMenu.onJoypadButtonReleased(button, pad)
     nativeRelease(button, pad)
-    if panel and pad.player == 0 and button == Joypad.LStickButton then close(true) end
+    if panel and not panel.shoulder and pad.player == 0 and button == Joypad.LStickButton then close(true) end
 end
 
-function ISJoystickButtonRadialMenu.displayLeft(pad)
-    if not eligible(pad) then return nativeDisplay(pad) end
+local function display(pad, shoulder)
     if panel or isGamePaused() or getFocusForPlayer(0) then return end
     local width = 470
     for _, key in ipairs({ "UI_OldPoint_PadCrouch", "UI_OldPoint_PadAutoWalk", "UI_OldPoint_PadSit" }) do
@@ -123,19 +149,72 @@ function ISJoystickButtonRadialMenu.displayLeft(pad)
     end
     width = math.max(width, 256 + getTextManager():MeasureStringX(UIFont.Medium, getText("UI_OldPoint_PadCameraZoom"))
         + getTextManager():MeasureStringX(UIFont.Medium, getText("UI_OldPoint_PadCameraRotate")))
-    local height = 266
+    local camera = shoulder or OldPointPadCameraLB == false
+    local height = camera and 266 or 168
     local screenWidth, screenHeight = getPlayerScreenWidth(0), getPlayerScreenHeight(0)
     panel = Panel:new(getPlayerScreenLeft(0) + (screenWidth - width) / 2,
         getPlayerScreenTop(0) + math.max(0, math.min(screenHeight * 0.72, screenHeight - height - 40)), width, height)
+    panel.shoulder = shoulder
+    panel.camera = camera
+    if shoulder then
+        -- Only own controller focus. ISButtonPrompt draws the shoulder controls.
+        panel:setWidth(1)
+        panel:setHeight(1)
+    end
     panel.pad = pad
     panel.ignoreAim = true
     panel.disableJoypadNavigation = true
     panel:initialise()
     panel:addToUIManager()
-    OldPointBridge.setControllerCameraPanel(true)
-    setJoypadFocus(0, panel)
-    setPlayerButtonsActive(0, false)
-    getSpecificPlayer(0):setJoypadIgnoreAimUntilCentered(true)
+    OldPointBridge.setControllerCameraPanel(camera)
+    if not shoulder then
+        setJoypadFocus(0, panel)
+        setPlayerButtonsActive(0, false)
+        getSpecificPlayer(0):setJoypadIgnoreAimUntilCentered(true)
+    end
+end
+
+function ISJoystickButtonRadialMenu.displayLeft(pad)
+    if not eligible(pad) then return nativeDisplay(pad) end
+    display(pad, false)
+end
+
+-- Capture only the two modified actions. A continues through the native
+-- world interaction dispatcher, even while the HUD prompts are hidden.
+for method, button in pairs({onXPress = Joypad.XButton, onYPress = Joypad.YButton}) do
+    local original, chord = ISButtonPrompt[method], button
+    ISButtonPrompt[method] = function(self)
+        if self.player == 0 and panel and panel.shoulder and JoypadButton.LeftBump:isDown(panel.pad.id) then
+            panel:onJoypadDown(chord, panel.pad)
+            return
+        end
+        return original(self)
+    end
+end
+
+local nativeLB = ISButtonPrompt.onLBPress
+function ISButtonPrompt:onLBPress()
+    local pad = JoypadState.players[1]
+    if self.player == 0 and OldPointPadCameraLB ~= false and eligible(pad)
+            and not getFocusForPlayer(0) and not inventoryOpen() and not isGamePaused() then
+        pendingLB = pendingLB or {pad = pad, start = getTimestampMs(), aiming = getSpecificPlayer(0):isAiming()}
+        return
+    end
+    return nativeLB(self)
+end
+
+local nativePromptRelease = ISButtonPrompt.onJoypadButtonReleased
+function ISButtonPrompt:onJoypadButtonReleased(button, pad)
+    if button == Joypad.LBumper and pendingLB and pendingLB.pad == pad then
+        local press = pendingLB
+        pendingLB = nil
+        if eligible(pad) and OldPointPadCameraLB and not inventoryOpen() and not getFocusForPlayer(0)
+                and not isGamePaused() and press.aiming and getSpecificPlayer(0):isAiming()
+                and getTimestampMs() - press.start < holdMillis then
+            groundAttack(getSpecificPlayer(0))
+        end
+    end
+    return nativePromptRelease(self, button, pad)
 end
 
 function ISJoystickButtonRadialMenu.onRepeatLeftStickButton(pad)
@@ -145,20 +224,41 @@ end
 
 function ISButtonPrompt:update()
     -- Prevent another held-button radial from taking over this panel.
-    if panel and self.player == 0 then return end
+    if panel and not panel.shoulder and self.player == 0 then return end
     return nativePromptUpdate(self)
 end
 
 Events.OnTickEvenPaused.Add(function()
+    local current = JoypadState.players[1]
+    local down = eligible(current) and JoypadButton.LeftBump:isDown(current.id)
+    if down and not lbWasDown and not panel and not pendingLB and OldPointPadCameraLB
+            and not inventoryOpen() and not getFocusForPlayer(0) and not isGamePaused() then
+        pendingLB = {pad = current, start = getTimestampMs(), aiming = getSpecificPlayer(0):isAiming()}
+    end
+    lbWasDown = down
+    if pendingLB then
+        local pad = pendingLB.pad
+        if not eligible(pad) or not OldPointPadCameraLB or inventoryOpen() or isGamePaused() or getFocusForPlayer(0) then
+            pendingLB = nil
+        elseif not JoypadButton.LeftBump:isDown(pad.id) then
+            if pendingLB.aiming and getSpecificPlayer(0):isAiming() and getTimestampMs() - pendingLB.start < holdMillis then groundAttack(getSpecificPlayer(0)) end
+            pendingLB = nil
+        elseif getTimestampMs() - pendingLB.start >= holdMillis then
+            pendingLB = nil
+            display(pad, true)
+        end
+    end
     if not panel then return end
     local pad = panel.pad
-    if not eligible(pad) or not OldPointBridge.controllerCameraPanelActive()
+    if not eligible(pad) or (panel.camera and not OldPointBridge.controllerCameraPanelActive())
             or JoypadState.players[1] ~= pad or isGamePaused()
-            or not isJoypadLeftStickButtonPressed(pad.id) or getFocusForPlayer(0) ~= panel then
+            or (panel.shoulder and (inventoryOpen() or not OldPointPadCameraLB or not JoypadButton.LeftBump:isDown(pad.id)))
+            or (not panel.shoulder and not isJoypadLeftStickButtonPressed(pad.id)) or (getFocusForPlayer(0) ~= (not panel.shoulder and panel or nil)) then
         close(false)
         return
     end
+    if not panel.camera then return end
     OldPointBridge.updateControllerCameraPanel(getJoypadAimingAxisX(pad.id), getJoypadAimingAxisY(pad.id))
 end)
 
-Events.OnGameStart.Add(function() close(false) end)
+Events.OnGameStart.Add(function() pendingLB = nil; close(false) end)

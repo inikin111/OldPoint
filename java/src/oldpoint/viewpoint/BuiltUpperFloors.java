@@ -42,14 +42,14 @@ final class BuiltUpperFloors {
     }
 
     static List<Layout.Rect> capture(IsoGameCharacter player) {
-        var square = player.getCurrentSquare();
+        var square = StairView.square(player);
         if (square == null || square.getRoom() != null) {
             return List.of();
         }
         var cell = IsoWorld.instance.getCell();
         int cx = (int) Math.floor(player.getX()),
                 cy = (int) Math.floor(player.getY()),
-                floor = (int) Math.floor(player.getZ());
+                floor = StairView.floor(player);
         long now = System.nanoTime();
         if (lastCell == cell && lastX == cx && lastY == cy && lastFloor == floor && now < next) {
             return cached;
