@@ -13,7 +13,7 @@ Run `scripts/test.ps1`: the default suites are Camera, Occlusion, and Hooks; sel
 | Hooks | `ProjectionDepthTest` | Projection and inverse, Iris and upscaler parameters, normal-frame isolation and five Viewpoint hooks. |
 | Hooks | `SquareObjectsTest` | Build 42.22 `List` and legacy indexed square-object access. |
 | Hooks | `GamepadMotionTest` | Camera sectors, cursor dead zones, frame-rate independence, duplicate sampling and independent sensitivity settings. |
-| Hooks | `ControllerMenuLuaTest` | Item target restoration, held camera panel, focus handoff and disconnect cleanup in the game Lua runtime. |
+| Hooks | `ControllerMenuLuaTest` | Item target restoration, backpack actions, reload prompts, held camera panel, focus handoff and disconnect cleanup in the game Lua runtime. |
 | Hooks | `VisionHeadingTest` | Outside-view shading against the direction passed to native `LightingJNI`, including tint, aim, head-turn, low speed, forward motion and passenger cases. |
 | Occlusion | `CutawaySelectionTest` | Production indoor/outdoor selection in a simulated world. |
 | Occlusion | `WallTopologyCaptureTest`, `WallContourTest` | Adjacent walls, identity, endpoints, combined surfaces, semantic isolation and capacity. |
@@ -47,7 +47,7 @@ Tests should protect observable behavior or explicit geometric/data invariants. 
 | Hooks | ProjectionDepthTest | 投影与逆投影、Iris 和超分辨率参数、普通帧隔离及五个 Viewpoint 挂接入口 |
 | Hooks | SquareObjectsTest | 42.22 的 `List` 签名和旧式索引列表都能读取，避免直接绑定变化的返回类型 |
 | Hooks | GamepadMotionTest | 手柄相机扇区、准星死区、帧率独立与重复采样，瞄准和锁定灵敏度独立 |
-| Hooks | ControllerMenuLuaTest | 在游戏 Lua 运行器中验证物品菜单目标恢复、长按相机面板、焦点交还与断开清理 |
+| Hooks | ControllerMenuLuaTest | 在游戏 Lua 运行器中验证物品菜单目标恢复、背包操作、装填提示、长按相机面板、焦点交还与断开清理 |
 | Hooks | VisionHeadingTest | 视野外遮罩对照游戏 `LightingJNI` 实际提交的朝向；覆盖变暗、去色着色、瞄准、转头、低速、前进和乘客 |
 | Occlusion | CutawaySelectionTest | 模拟世界中执行生产室内外选择，检查前后墙、目标与建筑选择 |
 | Occlusion | WallTopologyCaptureTest / WallContourTest | 实体邻墙、对象身份、两端轮廓、组合面、语义隔离和容量 |

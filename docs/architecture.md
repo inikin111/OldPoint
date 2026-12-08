@@ -13,6 +13,10 @@ OldPoint extends Viewpoint with an overhead camera, aiming and interaction adapt
 | `Pointer`, `MouseInteraction`, `WorldContext` | Screen-to-world picking and mouse/context-menu interaction. |
 | `GamepadAim`, `GamepadCursorMotion`, `HeldControllerAim`, `BallisticsAim` | Controller cursor, held aim, and ballistic aiming. |
 | `ControllerCameraControl`, `ControllerItemMenu`, `ControllerLootGroup` | Controller camera panel, item menu, and same-square groups; Lua supplies panel and menu behavior. |
+| `ControllerLootNavigation`, `BackpackPanel`, `OldPoint_ControllerBackpack.lua` | Controller navigation across loot and backpack panels, with Lua inventory actions. |
+| `StairView` | Tracks the viewed landing and floor during stair climbing; occlusion and vision consume that state. |
+| `SearchShade`, `OldPoint_Forage.lua` | Capture search-mode settings from Lua and supply the overhead search effect to rendering. |
+| `OverheadCompat`, `OldPoint_Furniture.lua`, `BloodFxCompat`, `VehicleArea` | Furniture cursor, add-on aiming compatibility, Blood FX ray adaptation and vehicle-use area outlines. |
 | `VisionSystem`, `VisionShade`, `VisionFade`, `ZombieVisibility` | Vision capture, out-of-view shading, fading, and visibility. |
 | `Interior`, `NativeRooms`, `NativeCutaway`, `OutdoorTargets`, `OutdoorCutaway`, `RoomWallOcclusion` | Coordinate capture and select indoor/outdoor spaces and candidate walls. |
 | `CutawayProjection`, `WallTopology`, `WallContour` | Continuous projection, physical wall adjacency, and endpoint contours. |
@@ -70,6 +74,10 @@ OldPoint 为 Viewpoint 增加俯视相机、瞄准与交互适配，以及建筑
 | Pointer / MouseInteraction / WorldContext | 屏幕到世界的拾取与鼠标交互、右键菜单目标 |
 | GamepadAim / GamepadCursorMotion / HeldControllerAim / BallisticsAim | 手柄准星运动、持续瞄准与弹道瞄准适配 |
 | ControllerCameraControl / ControllerItemMenu / ControllerLootGroup | 手柄相机面板、物品菜单和同格候选归组；Lua 负责面板及菜单行为 |
+| ControllerLootNavigation / BackpackPanel / OldPoint_ControllerBackpack.lua | 手柄操作拾取和背包面板，Lua 执行物品栏动作 |
+| StairView | 跟踪楼梯上层落脚点和可见楼层，供遮挡和视野系统读取 |
+| SearchShade / OldPoint_Forage.lua | 从 Lua 取得搜索模式参数，供俯视搜索效果渲染使用 |
+| OverheadCompat / OldPoint_Furniture.lua / BloodFxCompat / VehicleArea | 家具光标、附加模组瞄准、Blood FX 射线和车辆可交互区域适配 |
 | VisionSystem / VisionShade / VisionFade / ZombieVisibility | 游戏视野取样、视野外着色与可见性相关的淡化和表现 |
 | Interior | 编排遮挡捕获，按 SceneData 保存结果，提供 CPU 遮挡查询 |
 | NativeRooms / NativeCutaway | 从游戏房间和原版可见性状态选取目标空间 |

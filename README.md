@@ -14,6 +14,7 @@ See `modversion` in [`42/mod.info`](42/mod.info) for the repository version. Old
 
 - Project Zomboid Build 42.22
 - Project Viewpoint 0.1.7 (the 0.1.6 release is incompatible with this build)
+- PZVoxelStudioViewpoint (declared in `42/mod.info`)
 - ZombieBuddy 2.3.0 or later, for Java patching
 - JDK with `javac --release 17` support
 
