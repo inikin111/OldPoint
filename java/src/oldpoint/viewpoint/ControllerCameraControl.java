@@ -1,12 +1,33 @@
 package oldpoint.viewpoint;
 
+import me.zed_0xff.zombie_buddy.Patch;
+import zombie.characters.CharacterJoypadButtonBinding;
+import zombie.input.JoypadButton;
 import zombie.characters.IsoPlayer;
 import zombie.GameTime;
 import viewpoint.platform.SettingsWindow;
 
 /** Input reserved by the held-L3 Lua panel; never affects another camera/input mode. */
 public final class ControllerCameraControl {
+    static volatile boolean useLB = true;
     private static volatile boolean shown;
+
+    public static boolean reservesLB(int id) {
+        IsoPlayer p = IsoPlayer.players[0];
+        return useLB && CameraController.topDownActive() && GamepadAim.bound(p)
+                && p.getJoypadBind() == id && !p.isDead() && p.getVehicle() == null;
+    }
+
+    @Patch(className = "zombie.characters.CharacterJoypadButtonBinding", methodName = "isDown", strictMatch = true)
+    public static final class ShoulderAction {
+        @Patch.OnExit
+        public static void exit(@Patch.This CharacterJoypadButtonBinding action, @Patch.Argument(0) int id,
+                                @Patch.Return(readOnly = false) boolean down) {
+            if (down && (action == CharacterJoypadButtonBinding.RackFirearm || action == CharacterJoypadButtonBinding.ManualFloorAtk)
+                    && action.containsBinding(JoypadButton.LeftBump) && JoypadButton.LeftBump.isDown(id)
+                    && ControllerCameraControl.reservesLB(id)) down = false;
+        }
+    }
     private static long sampled, nextStep;
     private static int previousSector;
     private static final double VERTICAL_CONE = Math.tan(Math.toRadians(15));

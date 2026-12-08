@@ -13,7 +13,7 @@ import zombie.iso.Vector2;
 @Exposer.LuaClass(name = "OldPointBridge")
 public final class Bridge {
     static {
-        System.out.println("[OldPoint] loaded build 0.6.163: Viewpoint 0.1.7, game 42.22");
+        System.out.println("[OldPoint] loaded build 0.6.164: Viewpoint 0.1.7, game 42.22");
     }
 
     private Bridge() {}
@@ -205,12 +205,43 @@ public final class Bridge {
 
     private static volatile boolean itemMenuEnabled;
 
+    private static volatile boolean controllerBackpack;
+
+    public static void setControllerBackpack(boolean enabled) {
+        controllerBackpack = enabled;
+    }
+
+    public static boolean backpackMenuShown() {
+        return controllerBackpack && controllerItemMenuShown() && ControllerLootNavigation.hasWorldContainer();
+    }
+
+    public static boolean backpackItemFocused() {
+        // VP clears its "shown" flag while executing pending actions in its next snapshot.
+        return controllerBackpack && ControllerLootNavigation.playerColumn && controllerItemMenuActive();
+    }
+
+    public static void bindBackpack(zombie.inventory.ItemContainer bag) {
+        BackpackPanel.bind(bag);
+    }
+
+    public static zombie.inventory.ItemContainer updateCarriedBags(zombie.characters.IsoPlayer player, boolean cycle) {
+        return BackpackPanel.update(player, cycle);
+    }
+
+    public static zombie.inventory.InventoryItem selectedBackpackItem() {
+        return BackpackPanel.selected();
+    }
+
     public static void setItemMenuEnabled(boolean enabled) {
         itemMenuEnabled = enabled;
     }
 
     public static boolean hideItemMenu() {
         return topDownActive() && (!itemMenuEnabled || ControllerCameraControl.active());
+    }
+
+    public static void setControllerCameraLB(boolean enabled) {
+        ControllerCameraControl.useLB = enabled;
     }
 
     public static void setControllerCameraPanel(boolean shown) {
@@ -271,6 +302,7 @@ public final class Bridge {
         ResourceBudget.tick();
         Pointer.refreshUI();
         ImprovedAim.update();
+        BloodFxCompat.sample();
     }
 
     public static void drawImprovedAim() {

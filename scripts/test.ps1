@@ -82,6 +82,12 @@ if ($selected -contains 'Hooks') {
         (Join-Path $repo '42\media\lua\client\OldPoint_ControllerItemMenu.lua'),
         (Join-Path $repo 'java\tests\controller_item_menu_test.lua')
     )
+    Invoke-JavaTest 'ControllerMenuLuaTest' @(
+        (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),
+        (Join-Path $repo 'java/tests/controller_backpack_setup.lua'),
+        (Join-Path $repo '42/media/lua/client/OldPoint_ControllerBackpack.lua'),
+        (Join-Path $repo 'java/tests/controller_backpack_test.lua')
+    )
     $visionManifest = Join-Path $testOut 'vision-test.mf'
     Invoke-JavaTest 'ControllerMenuLuaTest' @(
         (Join-Path (Split-Path -Parent $Game) 'stdlib.lua'),

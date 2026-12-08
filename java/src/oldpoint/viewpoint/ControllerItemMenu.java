@@ -12,6 +12,9 @@ public final class ControllerItemMenu {
     private static Object offsetX, offsetY;
     private static boolean failed;
     private static StyleAccess style;
+    private static Object unfocusedRows;
+    private static int savedSelection;
+    private static zombie.inventory.ItemContainer renderContainer;
     private static final ThreadLocal<float[]> savedStyle = new ThreadLocal<>();
     private static final ThreadLocal<Integer> menuHeight = new ThreadLocal<>();
 
@@ -90,6 +93,8 @@ public final class ControllerItemMenu {
     }
 
     public static void beginPanel() {
+        renderContainer = null;
+        BackpackPanel.begin();
         drawing.remove();
         menuHeight.remove();
         if (failed || !Bridge.controllerItemMenuActive()) {
@@ -116,6 +121,7 @@ public final class ControllerItemMenu {
     }
 
     public static void endPanel() {
+        renderContainer = null;
         float[] previous = savedStyle.get();
         if (previous != null) {
             try {
@@ -166,9 +172,95 @@ public final class ControllerItemMenu {
                 height = style.measure();
                 menuHeight.set(height);
             }
+            realHeight = original;
             return layoutHeight(original, height);
         } catch (ReflectiveOperationException error) {
             return Math.max(1, original - 64);
+        }
+    }
+
+    static int realHeight;
+
+    public static int columnWidth(int original) {
+        if (drawing.get() == null || !Bridge.backpackMenuShown()) return original;
+        // Reserve the gutter for A and the outside margins on narrow displays.
+        int available = zombie.core.Core.getInstance().getScreenWidth() - 80;
+        return Math.max(1, Math.min(340, available / 2));
+    }
+
+    @Patch(className = "viewpoint.interact.LootPanel", methodName = "width", strictMatch = true)
+    public static final class FixedColumnWidth {
+        @Patch.OnExit
+        public static void exit(@Patch.Return(readOnly = false) int width) {
+            width = ControllerItemMenu.columnWidth(width);
+        }
+    }
+
+    public static void panelBounds(int x, int y, int width) {
+        BackpackPanel.bounds(x, y, width);
+        if (drawing.get() != null && !BackpackPanel.drawingPlayerColumn()) {
+            renderContainer = ControllerLootNavigation.worldContainer();
+        }
+        if (drawing.get() == null || unfocusedRows != null || !BackpackPanel.hideWorldKey()) {
+            return;
+        }
+        try {
+            // Scroll position and footer have already been calculated from the real selection.
+            Object rows = style.menuRows.get(null);
+            savedSelection = style.selected.getInt(rows);
+            style.selected.setInt(rows, -1);
+            unfocusedRows = rows;
+        } catch (IllegalAccessException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    public static void restoreWorldSelection() {
+        if (unfocusedRows != null) {
+            try {
+                style.selected.setInt(unfocusedRows, savedSelection);
+            } catch (IllegalAccessException error) {
+                throw new IllegalStateException(error);
+            } finally {
+                unfocusedRows = null;
+            }
+        }
+    }
+
+    static int worldSelection(Object model, int selection) {
+        return model == unfocusedRows ? savedSelection : selection;
+    }
+
+    static boolean selectedTitle(Object container) {
+        return drawing.get() != null && container != null
+                && (BackpackPanel.isCurrentBag(container) || container == renderContainer);
+    }
+
+    static boolean drawingControllerMenu() {
+        return drawing.get() != null;
+    }
+
+    @Patch(className = "viewpoint.interact.LootPanel", methodName = "panel", strictMatch = true)
+    public static final class PanelBounds {
+        @Patch.OnEnter
+        public static void enter(@Patch.Argument(0) int x, @Patch.Argument(1) int y, @Patch.Argument(2) int width) {
+            ControllerItemMenu.panelBounds(x, y, width);
+        }
+    }
+
+    @Patch(className = "viewpoint.interact.LootKeys", methodName = "take", strictMatch = true)
+    public static final class SharedKey {
+        @Patch.OnEnter(skipOn = true)
+        public static boolean enter() {
+            return BackpackPanel.hideWorldKey();
+        }
+    }
+
+    @Patch(className = "viewpoint.interact.PanelRows", methodName = "lit", strictMatch = true)
+    public static final class WorldRowHighlight {
+        @Patch.OnEnter(skipOn = true)
+        public static boolean enter() {
+            return BackpackPanel.hideWorldKey();
         }
     }
 
@@ -194,7 +286,12 @@ public final class ControllerItemMenu {
 
         @Patch.OnExit(onThrowable = Throwable.class)
         public static void exit() {
-            ControllerItemMenu.endPanel();
+            try {
+                ControllerItemMenu.restoreWorldSelection();
+                BackpackPanel.draw();
+            } finally {
+                ControllerItemMenu.endPanel();
+            }
         }
     }
 
